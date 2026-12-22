@@ -78,11 +78,14 @@ This document tracks the full scope of works, version splits, and deliverables f
   - Suggestion count slider (e.g. `10` – `100` tracks)
   - Similarity / discovery depth slider (*Core Match* ↔ *Balanced* ↔ *Adventurous*)
   - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts* via Deezer `rank` / Last.fm listeners)
-- [ ] **Color-Coded Staging Queue (Temporary Capacity):**
+- [ ] **Color-Coded Staging Queue & Fast Triage UI (Temporary Capacity):**
   - Stage suggestions inside any existing managed playlist (visually distinguished with a `"Suggested"` badge) or into a brand-new draft playlist
+  - **Filter & Sort controls:** Filter by **Artist**, **Source** (Deezer / Last.fm / Consensus), or **Decade**; sort by *Match Score*, *Popularity*, *Artist*, *Year*, or *BPM*
+  - **Low-friction bulk actions:** *Select Top N*, *Select All by Artist*, *Dismiss Track*, or *Mute Artist* (never suggest again)
   - Inline 30-second audio preview button per track (via Deezer `preview`)
-  - Checkboxes to select approved tracks + one-click **Dismiss / Never Suggest Again**
-- [ ] **Push to Spotify:** Resolves approved tracks to Spotify URIs (ISRC lookup → title+artist fallback) and pushes them to the chosen existing or new Spotify playlist
+- [ ] **Canonical Album / "Officialness" Resolver (Toggleable) + Push to Spotify:**
+  - Automatically ranks candidate Spotify releases by officialness: **Original Studio Album** > **Deluxe / Remaster** > **Single / EP** > **Compilation / Greatest Hits / Soundtrack** (e.g. picks *Hail to the King* from the original studio album, not offshoots), with optional toggle to inspect/pick alternates
+  - Pushes approved tracks cleanly into the chosen existing or new Spotify playlist
 - [ ] Documentation: `docs/SUGGESTIONS_ENGINE.md`
 - [ ] Cleanup pass, tests, GitHub release `v0.5.0`
 
