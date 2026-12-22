@@ -62,12 +62,31 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.5.0` — Library Analytics Dashboard & Sync Telemetry
+## `v0.5.0` — Deezer Suggestions Engine & Staging Sandbox
+**Goal:** Discover unowned tracks that fit any existing or new playlist using Deezer's free public similarity graph, tune suggestions with sliders, audition them with 30s previews, and push approved tracks into Spotify.
+
+- [ ] **Deezer Similarity Client** (free, no API key): artist/track matching (ISRC + fuzzy), `/artist/{id}/related`, `/artist/{id}/radio`, `/artist/{id}/top`, `rank` popularity score, `bpm`, and 30s `preview` URLs
+- [ ] **Strict Fuzzy Deduplication:** Normalizes titles & artists (stripping `- 20XX Remaster`, `- From "..." Soundtrack`, `(feat. ...)`, punctuation) so suggestions never duplicate tracks already in your Liked Songs or target playlists
+- [ ] **Interactive Tuning Sliders:**
+  - Suggestion count slider (e.g. `10` – `100` tracks)
+  - Similarity / discovery depth slider (*Core Match* ↔ *Balanced* ↔ *Adventurous*)
+  - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts* via Deezer `rank`)
+- [ ] **Color-Coded Staging Queue (Temporary Capacity):**
+  - Stage suggestions inside any existing managed playlist (visually distinguished with a `"Suggested"` badge) or into a brand-new draft playlist
+  - Inline 30-second audio preview button per track
+  - Checkboxes to select approved tracks + one-click **Dismiss / Never Suggest Again**
+- [ ] **Push to Spotify:** Resolves approved Deezer tracks to Spotify URIs (ISRC lookup → title+artist fallback) and pushes them to the chosen existing or new Spotify playlist
+- [ ] Documentation: `docs/SUGGESTIONS_ENGINE.md`
+- [ ] Cleanup pass, tests, GitHub release `v0.5.0`
+
+---
+
+## `v0.6.0` — Library Analytics Dashboard & Sync Telemetry
 **Goal:** Rich visual insights into your Liked Songs library and transparent server health monitoring.
 
 - [ ] Interactive Analytics Dashboard (Decades, Top Genres/Subgenres, Moods, Nationalities, Monthly Liking Velocity & Streaks, Enrichment Coverage)
 - [ ] Sync Activity Log & Health Panel (recent runs, tracks added/removed, API errors, retry controls)
-- [ ] Cleanup pass, GitHub release `v0.5.0`
+- [ ] Cleanup pass, GitHub release `v0.6.0`
 
 ---
 
