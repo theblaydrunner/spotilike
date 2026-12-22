@@ -19,21 +19,21 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.2.0` — Metadata Enrichment Pipeline (Free APIs + Optional AI Tagger)
+## `v0.2.0` — Metadata Enrichment Pipeline (Free APIs + Optional AI Tagger) ✅
 **Goal:** Automatically enrich every liked track once and cache permanently in SQLite so we have rich Genres, Subgenres, Moods, and Artist Nationalities despite Spotify deprecating Audio Features.
 
-- [ ] Rate-limited background enrichment queue with progress telemetry in UI
-- [ ] **MusicBrainz** enricher (artist nationality/country, canonical genres/tags)
-- [ ] **Last.fm** enricher (optional free API key for track/artist genre & mood tags)
-- [ ] **Pluggable AI / LLM Batch Tagger** supporting:
+- [x] Rate-limited background enrichment queue with progress telemetry in UI
+- [x] **MusicBrainz** enricher (artist nationality/country, canonical genres/tags)
+- [x] **Last.fm** enricher (optional free API key for track/artist genre & mood tags)
+- [x] **Pluggable AI / LLM Batch Tagger** supporting:
   - Google Gemini
   - Anthropic Claude
   - OpenAI (ChatGPT / Codex)
   - Custom OpenAI-compatible endpoints (Ollama, OpenRouter, local proxies)
-- [ ] Settings UI for configuring & testing enrichment providers
-- [ ] Manual tag editing & single-track re-enrich in Library Explorer
-- [ ] Documentation: `docs/ENRICHMENT_GUIDE.md`
-- [ ] Cleanup pass, tests, GitHub release `v0.2.0`
+- [x] Settings UI for configuring & testing enrichment providers
+- [x] Manual tag editing & single-track re-enrich in Library Explorer
+- [x] Documentation: `docs/ENRICHMENT_GUIDE.md`
+- [x] Cleanup pass, tests, GitHub release `v0.2.0`
 
 ---
 

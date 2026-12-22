@@ -6,6 +6,11 @@ import {
   parseReleaseYearAndDecade,
   upsertTrack,
 } from './db.js';
+import {
+  getEnrichmentProgress,
+  getEnrichmentSettings,
+  runEnrichmentBatch,
+} from './enrichment/pipeline.js';
 import { fetchLikedTracksPage } from './spotify.js';
 
 export interface LiveSyncState {
@@ -124,6 +129,14 @@ export async function runLikedSongsSync(
         : `Imported ${added} new track${added === 1 ? '' : 's'} (${totalRemote} total on Spotify)`,
       db
     );
+
+    // Kick off background metadata enrichment for newly imported tracks
+    if (added > 0 && getEnrichmentSettings().autoRun && !getEnrichmentProgress().running) {
+      runEnrichmentBatch({ limit: Math.min(added + 25, 250) }).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[enrichment] post-sync batch failed: ${msg}`);
+      });
+    }
 
     return { fetched, added, totalRemote };
   } catch (err) {

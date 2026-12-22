@@ -1,31 +1,116 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Music, Search } from 'lucide-react';
-import { api, formatDuration, type LibraryResponse } from '../lib/api';
+import { ExternalLink, Music, Pencil, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { api, formatDuration, type LibraryResponse, type LibraryTrack } from '../lib/api';
+
+const MOOD_OPTIONS = ['Beats', 'Chill', 'High Energy', 'Moody', 'Party', 'Upbeat'];
 
 export function Library() {
   const [q, setQ] = useState('');
   const [decade, setDecade] = useState('');
+  const [mood, setMood] = useState('');
+  const [nationality, setNationality] = useState('');
+  const [enrichedFilter, setEnrichedFilter] = useState('');
   const [sort, setSort] = useState('added_desc');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<LibraryResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [enrichingId, setEnrichingId] = useState<string | null>(null);
+
+  // Manual tag editor modal state
+  const [editingTrack, setEditingTrack] = useState<LibraryTrack | null>(null);
+  const [editGenres, setEditGenres] = useState('');
+  const [editSubgenres, setEditSubgenres] = useState('');
+  const [editMoods, setEditMoods] = useState('');
+  const [editVibes, setEditVibes] = useState('');
+  const [editNationality, setEditNationality] = useState('');
+  const [savingTags, setSavingTags] = useState(false);
+
+  const loadLibrary = () => {
+    setLoading(true);
+    api
+      .getLibrary({
+        q,
+        decade,
+        mood,
+        nationality,
+        enriched: enrichedFilter,
+        sort,
+        page,
+        limit: 25,
+      })
+      .then(setData)
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setLoading(true);
-      api
-        .getLibrary({ q, decade, sort, page, limit: 25 })
-        .then(setData)
-        .finally(() => setLoading(false));
-    }, 150);
+    const timer = setTimeout(loadLibrary, 150);
     return () => clearTimeout(timer);
-  }, [q, decade, sort, page]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, decade, mood, nationality, enrichedFilter, sort, page]);
+
+  const openEditor = (track: LibraryTrack) => {
+    setEditingTrack(track);
+    setEditGenres(track.genres.join(', '));
+    setEditSubgenres(track.subgenres.join(', '));
+    setEditMoods(track.moods.join(', '));
+    setEditVibes(track.vibes.join(', '));
+    setEditNationality(track.nationality || '');
+  };
+
+  const splitCsv = (val: string) =>
+    val
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const handleSaveTags = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTrack) return;
+    setSavingTags(true);
+    try {
+      const res = await api.updateTrackTags(editingTrack.id, {
+        genres: splitCsv(editGenres),
+        subgenres: splitCsv(editSubgenres),
+        moods: splitCsv(editMoods),
+        vibes: splitCsv(editVibes),
+        nationality: editNationality.trim() || null,
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((t) => (t.id === res.track.id ? res.track : t)),
+            }
+          : prev
+      );
+      setEditingTrack(null);
+    } finally {
+      setSavingTags(false);
+    }
+  };
+
+  const handleReEnrich = async (trackId: string) => {
+    setEnrichingId(trackId);
+    try {
+      const res = await api.enrichSingleTrack(trackId);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((t) => (t.id === res.track.id ? res.track : t)),
+            }
+          : prev
+      );
+    } finally {
+      setEnrichingId(null);
+    }
+  };
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Liked Songs Library</h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -33,7 +118,7 @@ export function Library() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -43,10 +128,57 @@ export function Library() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search track, artist, album..."
+              placeholder="Search track, artist, genre, mood..."
               className="w-64 rounded-xl border border-slate-800 bg-[#131822] py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>
+
+          <select
+            value={mood}
+            onChange={(e) => {
+              setMood(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Moods</option>
+            {MOOD_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+
+          {data && data.nationalities.length > 0 && (
+            <select
+              value={nationality}
+              onChange={(e) => {
+                setNationality(e.target.value);
+                setPage(1);
+              }}
+              className="rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+            >
+              <option value="">All Nationalities</option>
+              {data.nationalities.map((n) => (
+                <option key={n.nationality} value={n.nationality}>
+                  {n.nationality} ({n.count})
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            value={enrichedFilter}
+            onChange={(e) => {
+              setEnrichedFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Status</option>
+            <option value="enriched">Enriched</option>
+            <option value="pending">Pending Enrichment</option>
+          </select>
 
           <select
             value={sort}
@@ -54,7 +186,7 @@ export function Library() {
               setSort(e.target.value);
               setPage(1);
             }}
-            className="rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+            className="rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
           >
             <option value="added_desc">Recently Liked</option>
             <option value="added_asc">Oldest Liked</option>
@@ -109,10 +241,10 @@ export function Library() {
             <thead className="border-b border-slate-800 bg-[#0F141E] text-xs uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Track</th>
-                <th className="hidden md:table-cell px-4 py-3">Album</th>
-                <th className="px-4 py-3">Decade</th>
-                <th className="hidden sm:table-cell px-4 py-3">Liked At</th>
-                <th className="px-4 py-3 text-right">Time</th>
+                <th className="px-4 py-3">Enriched Tags</th>
+                <th className="hidden sm:table-cell px-4 py-3">Decade / Origin</th>
+                <th className="hidden md:table-cell px-4 py-3 text-right">Time</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -145,39 +277,96 @@ export function Library() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 font-medium text-white hover:text-emerald-400"
                           >
-                            <span className="truncate max-w-[220px] sm:max-w-[320px]">{t.name}</span>
+                            <span className="truncate max-w-[200px] sm:max-w-[260px]">{t.name}</span>
                             <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
                           </a>
-                          <div className="truncate text-xs text-slate-400">
+                          <div className="truncate text-xs text-slate-400 max-w-[240px]">
                             {t.artists.map((a) => a.name).join(', ') || t.primaryArtist}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="hidden md:table-cell px-4 py-3 text-xs text-slate-400 max-w-[220px] truncate">
-                      {t.albumName}
-                    </td>
+
                     <td className="px-4 py-3">
-                      {t.decade ? (
-                        <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs text-slate-300">
-                          {t.decade}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-600">—</span>
-                      )}
+                      <div className="flex flex-wrap gap-1.5 max-w-xs">
+                        {t.genres.slice(0, 3).map((g) => (
+                          <span
+                            key={g}
+                            className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+                          >
+                            {g}
+                          </span>
+                        ))}
+                        {t.moods.slice(0, 2).map((m) => (
+                          <span
+                            key={m}
+                            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300"
+                          >
+                            {m}
+                          </span>
+                        ))}
+                        {t.vibes.slice(0, 2).map((v) => (
+                          <span
+                            key={v}
+                            className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"
+                          >
+                            {v}
+                          </span>
+                        ))}
+                        {!t.enrichedAt && t.genres.length === 0 && t.moods.length === 0 && (
+                          <span className="text-[11px] text-slate-500 italic">Pending enrichment</span>
+                        )}
+                      </div>
                     </td>
-                    <td className="hidden sm:table-cell px-4 py-3 text-xs text-slate-400">
-                      {new Date(t.addedAt).toLocaleDateString()}
+
+                    <td className="hidden sm:table-cell px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {t.decade && (
+                          <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs text-slate-300">
+                            {t.decade}
+                          </span>
+                        )}
+                        {t.nationality && (
+                          <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-xs text-slate-300">
+                            {t.nationality}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs text-slate-400">
+
+                    <td className="hidden md:table-cell px-4 py-3 text-right font-mono text-xs text-slate-400">
                       {formatDuration(t.durationMs)}
+                    </td>
+
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="Edit tags manually"
+                          onClick={() => openEditor(t)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Re-enrich track"
+                          disabled={enrichingId === t.id}
+                          onClick={() => handleReEnrich(t.id)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-50 cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${enrichingId === t.id ? 'animate-spin text-amber-400' : ''}`}
+                          />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-500">
-                    No liked songs synced yet. Run a sync from the Setup Wizard or Dashboard.
+                    No matching tracks found.
                   </td>
                 </tr>
               )}
@@ -212,6 +401,115 @@ export function Library() {
           </div>
         )}
       </div>
+
+      {/* Edit Tags Modal */}
+      {editingTrack && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                  <Sparkles className="h-4 w-4 text-emerald-400" />
+                  Edit Track Tags
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {editingTrack.primaryArtist} — {editingTrack.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTrack(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTags} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Genres (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editGenres}
+                  onChange={(e) => setEditGenres(e.target.value)}
+                  placeholder="Rock, Metal, Indie"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Subgenres (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editSubgenres}
+                  onChange={(e) => setEditSubgenres(e.target.value)}
+                  placeholder="Thrash Metal, Post-Punk"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">
+                    Moods (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={editMoods}
+                    onChange={(e) => setEditMoods(e.target.value)}
+                    placeholder="High Energy, Moody"
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Nationality</label>
+                  <input
+                    type="text"
+                    value={editNationality}
+                    onChange={(e) => setEditNationality(e.target.value)}
+                    placeholder="American, British, Australian..."
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Custom Vibes (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editVibes}
+                  onChange={(e) => setEditVibes(e.target.value)}
+                  placeholder="Late Night Drive, Gym PR, Road Trip"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingTrack(null)}
+                  className="rounded-xl border border-slate-800 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingTags}
+                  className="rounded-xl bg-emerald-500 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingTags ? 'Saving...' : 'Save Manual Tags'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

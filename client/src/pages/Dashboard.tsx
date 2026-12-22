@@ -51,6 +51,9 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
   }, [status?.stats.totalTracks]);
 
   const lastLog = status?.recentLogs?.[0];
+  const totalTracks = status?.stats.totalTracks || 0;
+  const enrichedTracks = status?.stats.enrichedTracks || 0;
+  const enrichmentPct = totalTracks > 0 ? Math.round((enrichedTracks / totalTracks) * 100) : 0;
 
   return (
     <div className="space-y-8">
@@ -89,13 +92,15 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
 
         <div className="rounded-2xl border border-slate-800/90 bg-[#131822] p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-400">
-            Decades Covered
-            <Calendar className="h-4 w-4 text-sky-400" />
+            Enrichment Coverage
+            <Sparkles className="h-4 w-4 text-amber-400" />
           </div>
-          <div className="mt-2 text-3xl font-bold tracking-tight text-white">
-            {status?.stats.decadesCount || 0}
+          <div className="mt-2 text-3xl font-bold tracking-tight text-white">{enrichmentPct}%</div>
+          <div className="mt-1 text-xs text-slate-500">
+            {status?.enrichmentState.running
+              ? `Enriching ${status.enrichmentState.processed}/${status.enrichmentState.totalTarget}...`
+              : `${enrichedTracks.toLocaleString()} / ${totalTracks.toLocaleString()} tracks tagged`}
           </div>
-          <div className="mt-1 text-xs text-slate-500">Auto-parsed from release dates</div>
         </div>
 
         <div className="rounded-2xl border border-slate-800/90 bg-[#131822] p-5">
@@ -177,7 +182,23 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
                         <div className="truncate text-xs text-slate-400">{t.primaryArtist}</div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {t.genres.slice(0, 1).map((g) => (
+                        <span
+                          key={g}
+                          className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+                        >
+                          {g}
+                        </span>
+                      ))}
+                      {t.moods.slice(0, 1).map((m) => (
+                        <span
+                          key={m}
+                          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300"
+                        >
+                          {m}
+                        </span>
+                      ))}
                       {t.decade && (
                         <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
                           {t.decade}

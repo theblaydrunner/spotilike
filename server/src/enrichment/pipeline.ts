@@ -1,0 +1,212 @@
+import {
+  getAllSettings,
+  getTrackById,
+  getUnenrichedTracks,
+  updateTrackEnrichment,
+  type TrackRecord,
+} from '../db.js';
+import {
+  getDefaultModelForProvider,
+  tagTracksWithAi,
+  type AiProviderConfig,
+  type AiProviderType,
+  type AiTrackTagOutput,
+} from './llm.js';
+import { lookupLastFmTags } from './lastfm.js';
+import { lookupArtistMusicBrainz } from './musicbrainz.js';
+import { uniqueStrings } from './taxonomy.js';
+
+export interface EnrichmentSettings {
+  autoRun: boolean;
+  musicbrainzEnabled: boolean;
+  lastfmApiKey: string;
+  ai: AiProviderConfig;
+}
+
+export interface EnrichmentProgress {
+  running: boolean;
+  processed: number;
+  totalTarget: number;
+  currentTrack: string | null;
+  startedAt: string | null;
+  lastFinishedAt: string | null;
+  lastError: string | null;
+}
+
+const progress: EnrichmentProgress = {
+  running: false,
+  processed: 0,
+  totalTarget: 0,
+  currentTrack: null,
+  startedAt: null,
+  lastFinishedAt: null,
+  lastError: null,
+};
+
+let stopRequested = false;
+
+export function getEnrichmentProgress(): EnrichmentProgress {
+  return { ...progress };
+}
+
+export function requestStopEnrichment(): void {
+  if (progress.running) {
+    stopRequested = true;
+  }
+}
+
+export function getEnrichmentSettings(): EnrichmentSettings {
+  const all = getAllSettings();
+  const provider = (all.ai_provider || 'none') as AiProviderType;
+  return {
+    autoRun: all.enrichment_auto_run !== 'false',
+    musicbrainzEnabled: all.musicbrainz_enabled !== 'false',
+    lastfmApiKey: (all.lastfm_api_key || '').trim(),
+    ai: {
+      provider,
+      apiKey: (all.ai_api_key || '').trim(),
+      model: (all.ai_model || getDefaultModelForProvider(provider)).trim(),
+      baseUrl: (all.ai_base_url || '').trim(),
+    },
+  };
+}
+
+async function enrichTrackCollection(tracks: TrackRecord[], settings: EnrichmentSettings): Promise<void> {
+  // Process in chunks of 15 so AI batching stays fast & compact
+  const chunkSize = 15;
+  for (let i = 0; i < tracks.length; i += chunkSize) {
+    if (stopRequested) break;
+    const chunk = tracks.slice(i, i + chunkSize);
+
+    // Optional AI batch call for the whole chunk
+    let aiMap = new Map<string, AiTrackTagOutput>();
+    if (settings.ai.provider !== 'none') {
+      try {
+        aiMap = await tagTracksWithAi(
+          settings.ai,
+          chunk.map((t) => ({
+            id: t.id,
+            name: t.name,
+            artist: t.primary_artist,
+            album: t.album_name,
+            releaseYear: t.release_year,
+          }))
+        );
+      } catch (err) {
+        progress.lastError = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    for (const track of chunk) {
+      if (stopRequested) break;
+      progress.currentTrack = `${track.primary_artist} — ${track.name}`;
+
+      const genres: string[] = [];
+      const subgenres: string[] = [];
+      const moods: string[] = [];
+      const vibes: string[] = [];
+      const sources: string[] = [];
+      let nationality: string | null = null;
+      let trackError: string | null = null;
+
+      // 1. MusicBrainz (cached per artist)
+      if (settings.musicbrainzEnabled) {
+        try {
+          const mb = await lookupArtistMusicBrainz(track.primary_artist);
+          if (mb.nationality) nationality = mb.nationality;
+          genres.push(...mb.genres);
+          subgenres.push(...mb.subgenres);
+          moods.push(...mb.moods);
+          sources.push('musicbrainz');
+        } catch (err) {
+          trackError = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      // 2. Last.fm (optional API key)
+      if (settings.lastfmApiKey) {
+        try {
+          const lfm = await lookupLastFmTags(track.primary_artist, track.name, settings.lastfmApiKey);
+          genres.push(...lfm.genres);
+          subgenres.push(...lfm.subgenres);
+          moods.push(...lfm.moods);
+          sources.push('lastfm');
+        } catch (err) {
+          trackError = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      // 3. Optional AI batch output
+      const aiTag = aiMap.get(track.id);
+      if (aiTag) {
+        genres.push(...aiTag.genres);
+        subgenres.push(...aiTag.subgenres);
+        moods.push(...aiTag.moods);
+        vibes.push(...aiTag.vibes);
+        if (!nationality && aiTag.nationality) {
+          nationality = aiTag.nationality;
+        }
+        sources.push(`ai:${settings.ai.provider}`);
+      }
+
+      updateTrackEnrichment(track.id, {
+        genres: uniqueStrings(genres, 6),
+        subgenres: uniqueStrings(subgenres, 8),
+        moods: uniqueStrings(moods, 4),
+        vibes: uniqueStrings(vibes, 6),
+        nationality,
+        sources: uniqueStrings(sources, 5),
+        error: trackError,
+      });
+
+      progress.processed += 1;
+    }
+  }
+}
+
+export async function runEnrichmentBatch(options?: {
+  limit?: number;
+  force?: boolean;
+}): Promise<{ processed: number }> {
+  if (progress.running) {
+    throw new Error('Enrichment is already running.');
+  }
+
+  const settings = getEnrichmentSettings();
+  const limit = Math.min(2000, Math.max(1, options?.limit ?? 100));
+  const tracks = getUnenrichedTracks(limit, Boolean(options?.force));
+
+  if (tracks.length === 0) {
+    return { processed: 0 };
+  }
+
+  stopRequested = false;
+  progress.running = true;
+  progress.processed = 0;
+  progress.totalTarget = tracks.length;
+  progress.currentTrack = null;
+  progress.startedAt = new Date().toISOString();
+  progress.lastError = null;
+
+  try {
+    await enrichTrackCollection(tracks, settings);
+    return { processed: progress.processed };
+  } catch (err) {
+    progress.lastError = err instanceof Error ? err.message : String(err);
+    throw err;
+  } finally {
+    progress.running = false;
+    progress.currentTrack = null;
+    progress.lastFinishedAt = new Date().toISOString();
+    stopRequested = false;
+  }
+}
+
+export async function enrichSingleTrackById(trackId: string): Promise<TrackRecord | null> {
+  const track = getTrackById(trackId);
+  if (!track) return null;
+
+  const settings = getEnrichmentSettings();
+  await enrichTrackCollection([track], settings);
+  return getTrackById(trackId);
+}

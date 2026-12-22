@@ -24,12 +24,13 @@ export function App() {
     refreshStatus();
   }, [refreshStatus]);
 
-  // Poll faster while a sync is actively running
+  // Poll faster while a sync or enrichment run is active
   useEffect(() => {
-    const ms = status?.syncState.running ? 1500 : 15000;
+    const active = Boolean(status?.syncState.running || status?.enrichmentState.running);
+    const ms = active ? 1500 : 15000;
     const id = setInterval(refreshStatus, ms);
     return () => clearInterval(id);
-  }, [status?.syncState.running, refreshStatus]);
+  }, [status?.syncState.running, status?.enrichmentState.running, refreshStatus]);
 
   const handleSyncNow = async () => {
     try {

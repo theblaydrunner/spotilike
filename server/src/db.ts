@@ -32,8 +32,23 @@ export interface TrackRecord {
   external_url: string;
   enriched_at: string | null;
   genres_json: string;
+  subgenres_json: string;
   moods_json: string;
+  vibes_json: string;
   nationality: string | null;
+  enrichment_sources_json: string;
+  enrichment_error: string | null;
+  manual_override: number;
+}
+
+export interface ArtistCacheRecord {
+  artist_name_norm: string;
+  artist_name: string;
+  mbid: string;
+  country_code: string | null;
+  nationality: string | null;
+  tags_json: string;
+  fetched_at: string;
 }
 
 export interface SyncLogRecord {
@@ -58,6 +73,13 @@ export function getDb(customPath?: string): DatabaseSync {
   initSchema(db);
   if (!customPath) dbInstance = db;
   return db;
+}
+
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
 }
 
 export function initSchema(db: DatabaseSync): void {
@@ -99,13 +121,29 @@ export function initSchema(db: DatabaseSync): void {
       external_url TEXT NOT NULL DEFAULT '',
       enriched_at TEXT,
       genres_json TEXT NOT NULL DEFAULT '[]',
+      subgenres_json TEXT NOT NULL DEFAULT '[]',
       moods_json TEXT NOT NULL DEFAULT '[]',
-      nationality TEXT
+      vibes_json TEXT NOT NULL DEFAULT '[]',
+      nationality TEXT,
+      enrichment_sources_json TEXT NOT NULL DEFAULT '[]',
+      enrichment_error TEXT,
+      manual_override INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS artists_cache (
+      artist_name_norm TEXT PRIMARY KEY,
+      artist_name TEXT NOT NULL,
+      mbid TEXT NOT NULL DEFAULT '',
+      country_code TEXT,
+      nationality TEXT,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE INDEX IF NOT EXISTS idx_tracks_added_at ON tracks(added_at DESC);
     CREATE INDEX IF NOT EXISTS idx_tracks_decade ON tracks(decade);
     CREATE INDEX IF NOT EXISTS idx_tracks_primary_artist ON tracks(primary_artist);
+    CREATE INDEX IF NOT EXISTS idx_tracks_nationality ON tracks(nationality);
 
     CREATE TABLE IF NOT EXISTS sync_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,6 +156,13 @@ export function initSchema(db: DatabaseSync): void {
       message TEXT
     );
   `);
+
+  // Safe v0.1.0 -> v0.2.0 migrations for existing databases
+  ensureColumn(db, 'tracks', 'subgenres_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'tracks', 'vibes_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'tracks', 'enrichment_sources_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'tracks', 'enrichment_error', 'TEXT');
+  ensureColumn(db, 'tracks', 'manual_override', 'INTEGER NOT NULL DEFAULT 0');
 }
 
 export function getSetting(key: string, db = getDb()): string | null {
@@ -197,7 +242,18 @@ export function parseReleaseYearAndDecade(releaseDate: string): {
 }
 
 export function upsertTrack(
-  track: Omit<TrackRecord, 'enriched_at' | 'genres_json' | 'moods_json' | 'nationality'>,
+  track: Omit<
+    TrackRecord,
+    | 'enriched_at'
+    | 'genres_json'
+    | 'subgenres_json'
+    | 'moods_json'
+    | 'vibes_json'
+    | 'nationality'
+    | 'enrichment_sources_json'
+    | 'enrichment_error'
+    | 'manual_override'
+  >,
   db = getDb()
 ): boolean {
   const exists = db.prepare('SELECT 1 FROM tracks WHERE id = ?').get(track.id);
@@ -242,6 +298,94 @@ export function upsertTrack(
   return !exists;
 }
 
+export function getTrackById(id: string, db = getDb()): TrackRecord | null {
+  const row = db.prepare('SELECT * FROM tracks WHERE id = ?').get(id) as TrackRecord | undefined;
+  return row || null;
+}
+
+export function getUnenrichedTracks(limit = 50, force = false, db = getDb()): TrackRecord[] {
+  if (force) {
+    return db
+      .prepare('SELECT * FROM tracks WHERE manual_override = 0 ORDER BY added_at DESC LIMIT ?')
+      .all(limit) as unknown as TrackRecord[];
+  }
+  return db
+    .prepare(
+      'SELECT * FROM tracks WHERE enriched_at IS NULL AND manual_override = 0 ORDER BY added_at DESC LIMIT ?'
+    )
+    .all(limit) as unknown as TrackRecord[];
+}
+
+export function updateTrackEnrichment(
+  id: string,
+  payload: {
+    genres: string[];
+    subgenres: string[];
+    moods: string[];
+    vibes: string[];
+    nationality: string | null;
+    sources: string[];
+    error?: string | null;
+    manualOverride?: boolean;
+  },
+  db = getDb()
+): void {
+  db.prepare(
+    `UPDATE tracks
+     SET genres_json = ?,
+         subgenres_json = ?,
+         moods_json = ?,
+         vibes_json = ?,
+         nationality = ?,
+         enrichment_sources_json = ?,
+         enrichment_error = ?,
+         enriched_at = datetime('now'),
+         manual_override = CASE WHEN ? = 1 THEN 1 ELSE manual_override END
+     WHERE id = ?`
+  ).run(
+    JSON.stringify(payload.genres),
+    JSON.stringify(payload.subgenres),
+    JSON.stringify(payload.moods),
+    JSON.stringify(payload.vibes),
+    payload.nationality,
+    JSON.stringify(payload.sources),
+    payload.error ?? null,
+    payload.manualOverride ? 1 : 0,
+    id
+  );
+}
+
+export function getArtistCache(artistNameNorm: string, db = getDb()): ArtistCacheRecord | null {
+  const row = db
+    .prepare('SELECT * FROM artists_cache WHERE artist_name_norm = ?')
+    .get(artistNameNorm) as ArtistCacheRecord | undefined;
+  return row || null;
+}
+
+export function upsertArtistCache(
+  entry: Omit<ArtistCacheRecord, 'fetched_at'>,
+  db = getDb()
+): void {
+  db.prepare(
+    `INSERT INTO artists_cache (artist_name_norm, artist_name, mbid, country_code, nationality, tags_json, fetched_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(artist_name_norm) DO UPDATE SET
+       artist_name = excluded.artist_name,
+       mbid = excluded.mbid,
+       country_code = excluded.country_code,
+       nationality = excluded.nationality,
+       tags_json = excluded.tags_json,
+       fetched_at = datetime('now')`
+  ).run(
+    entry.artist_name_norm,
+    entry.artist_name,
+    entry.mbid,
+    entry.country_code,
+    entry.nationality,
+    entry.tags_json
+  );
+}
+
 export function createSyncLog(mode: string, db = getDb()): number {
   const result = db
     .prepare(`INSERT INTO sync_logs (mode, status) VALUES (?, 'running')`)
@@ -273,6 +417,7 @@ export function getRecentSyncLogs(limit = 15, db = getDb()): SyncLogRecord[] {
 export function getLibraryStats(db = getDb()): {
   totalTracks: number;
   enrichedTracks: number;
+  pendingEnrichment: number;
   decadesCount: number;
   newestAddedAt: string | null;
   oldestAddedAt: string | null;
@@ -282,6 +427,7 @@ export function getLibraryStats(db = getDb()): {
       `SELECT
         COUNT(*) AS totalTracks,
         SUM(CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enrichedTracks,
+        SUM(CASE WHEN enriched_at IS NULL AND manual_override = 0 THEN 1 ELSE 0 END) AS pendingEnrichment,
         COUNT(DISTINCT decade) AS decadesCount,
         MAX(added_at) AS newestAddedAt,
         MIN(added_at) AS oldestAddedAt
@@ -290,6 +436,7 @@ export function getLibraryStats(db = getDb()): {
     .get() as {
     totalTracks: number;
     enrichedTracks: number | null;
+    pendingEnrichment: number | null;
     decadesCount: number;
     newestAddedAt: string | null;
     oldestAddedAt: string | null;
@@ -297,6 +444,7 @@ export function getLibraryStats(db = getDb()): {
   return {
     totalTracks: row.totalTracks || 0,
     enrichedTracks: row.enrichedTracks || 0,
+    pendingEnrichment: row.pendingEnrichment || 0,
     decadesCount: row.decadesCount || 0,
     newestAddedAt: row.newestAddedAt || null,
     oldestAddedAt: row.oldestAddedAt || null,

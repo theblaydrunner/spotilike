@@ -1,14 +1,35 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, LogOut, RefreshCw, Save, Wand2 } from 'lucide-react';
-import { api, type AppStatus } from '../lib/api';
+import {
+  Check,
+  Copy,
+  Cpu,
+  FlaskConical,
+  LogOut,
+  Play,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Square,
+  Wand2,
+} from 'lucide-react';
+import { api, type AiProviderType, type AppStatus } from '../lib/api';
 
 interface SettingsProps {
   status: AppStatus | null;
   refreshStatus: () => Promise<void>;
 }
 
+const DEFAULT_MODELS: Record<AiProviderType, string> = {
+  none: '',
+  gemini: 'gemini-2.5-flash',
+  claude: 'claude-haiku-4-5-20251001',
+  openai: 'gpt-4o-mini',
+  openai_compatible: 'llama3.2',
+};
+
 export function Settings({ status, refreshStatus }: SettingsProps) {
+  // Spotify & sync state
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [hasSecret, setHasSecret] = useState(false);
@@ -18,6 +39,23 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [savedNotice, setSavedNotice] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Enrichment state
+  const [enrichmentAutoRun, setEnrichmentAutoRun] = useState(true);
+  const [musicbrainzEnabled, setMusicbrainzEnabled] = useState(true);
+  const [lastfmApiKey, setLastfmApiKey] = useState('');
+  const [hasLastfmKey, setHasLastfmKey] = useState(false);
+  const [aiProvider, setAiProvider] = useState<AiProviderType>('none');
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [hasAiKey, setHasAiKey] = useState(false);
+  const [aiModel, setAiModel] = useState('');
+  const [aiBaseUrl, setAiBaseUrl] = useState('');
+
+  const [enrichSaved, setEnrichSaved] = useState(false);
+  const [lastfmTest, setLastfmTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [aiTest, setAiTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testingLastfm, setTestingLastfm] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+
   useEffect(() => {
     api.getSettings().then((s) => {
       setClientId(s.spotifyClientId);
@@ -25,10 +63,17 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       setPublicUrl(s.publicUrl);
       setRedirectUri(s.redirectUri);
       setSyncInterval(s.syncIntervalMinutes);
+      setEnrichmentAutoRun(s.enrichmentAutoRun);
+      setMusicbrainzEnabled(s.musicbrainzEnabled);
+      setHasLastfmKey(s.hasLastfmApiKey);
+      setAiProvider(s.aiProvider);
+      setHasAiKey(s.hasAiApiKey);
+      setAiModel(s.aiModel);
+      setAiBaseUrl(s.aiBaseUrl);
     });
   }, []);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSaveCore = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await api.saveSettings({
       spotifyClientId: clientId,
@@ -38,10 +83,77 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     });
     setRedirectUri(res.redirectUri);
     setClientSecret('');
-    setHasSecret(true);
+    if (clientSecret) setHasSecret(true);
     setSavedNotice(true);
     await refreshStatus();
     setTimeout(() => setSavedNotice(false), 2500);
+  };
+
+  const handleSaveEnrichment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.saveSettings({
+      enrichmentAutoRun,
+      musicbrainzEnabled,
+      lastfmApiKey: lastfmApiKey || undefined,
+      aiProvider,
+      aiApiKey: aiApiKey || undefined,
+      aiModel,
+      aiBaseUrl,
+    });
+    if (lastfmApiKey) setHasLastfmKey(true);
+    if (aiApiKey) setHasAiKey(true);
+    setLastfmApiKey('');
+    setAiApiKey('');
+    setEnrichSaved(true);
+    await refreshStatus();
+    setTimeout(() => setEnrichSaved(false), 2500);
+  };
+
+  const handleProviderChange = (next: AiProviderType) => {
+    setAiProvider(next);
+    setAiModel(DEFAULT_MODELS[next]);
+    setAiTest(null);
+  };
+
+  const handleTestLastfm = async () => {
+    setTestingLastfm(true);
+    setLastfmTest(null);
+    try {
+      const res = await api.testLastFm(lastfmApiKey || undefined);
+      setLastfmTest(res);
+    } catch (err) {
+      setLastfmTest({ ok: false, message: err instanceof Error ? err.message : 'Test failed' });
+    } finally {
+      setTestingLastfm(false);
+    }
+  };
+
+  const handleTestAi = async () => {
+    setTestingAi(true);
+    setAiTest(null);
+    try {
+      const res = await api.testAi({
+        provider: aiProvider,
+        apiKey: aiApiKey || undefined,
+        model: aiModel || undefined,
+        baseUrl: aiBaseUrl || undefined,
+      });
+      setAiTest(res);
+    } catch (err) {
+      setAiTest({ ok: false, message: err instanceof Error ? err.message : 'AI test failed' });
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleRunEnrichment = async () => {
+    await api.triggerEnrichment(200, false);
+    await refreshStatus();
+  };
+
+  const handleStopEnrichment = async () => {
+    await api.stopEnrichment();
+    await refreshStatus();
   };
 
   const handleDisconnect = async () => {
@@ -60,13 +172,18 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const enrichRunning = status?.enrichmentState.running;
+  const totalTracks = status?.stats.totalTracks || 0;
+  const enrichedTracks = status?.stats.enrichedTracks || 0;
+  const coveragePct = totalTracks > 0 ? Math.round((enrichedTracks / totalTracks) * 100) : 0;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Settings</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Manage your Spotify connection, live sync cadence, and server URL.
+            Manage Spotify OAuth, live sync cadence, and metadata enrichment providers.
           </p>
         </div>
         <Link
@@ -135,8 +252,241 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
         </div>
       </div>
 
+      {/* Metadata Enrichment Providers */}
+      <form
+        onSubmit={handleSaveEnrichment}
+        className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5"
+      >
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+              <Sparkles className="h-4 w-4 text-amber-400" />
+              Metadata Enrichment Pipeline
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Enriches tracks once and caches permanently in SQLite ({enrichedTracks}/{totalTracks}{' '}
+              tracks • {coveragePct}% coverage).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {enrichRunning ? (
+              <button
+                type="button"
+                onClick={handleStopEnrichment}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Stop ({status?.enrichmentState.processed}/{status?.enrichmentState.totalTarget})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRunEnrichment}
+                disabled={totalTracks === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 cursor-pointer"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                Run Enrichment
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live Progress Bar */}
+        {enrichRunning && status?.enrichmentState && (
+          <div className="rounded-xl border border-amber-500/20 bg-[#0B0E14] p-3 text-xs">
+            <div className="flex items-center justify-between text-slate-300">
+              <span className="truncate">
+                Enriching: <strong className="text-white">{status.enrichmentState.currentTrack || '...'}</strong>
+              </span>
+              <span className="font-mono text-amber-300">
+                {status.enrichmentState.processed}/{status.enrichmentState.totalTarget}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-amber-400 transition-all"
+                style={{
+                  width: `${
+                    status.enrichmentState.totalTarget > 0
+                      ? Math.round((status.enrichmentState.processed / status.enrichmentState.totalTarget) * 100)
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Free API toggles */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-4 py-3 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-white">MusicBrainz (Free)</div>
+              <div className="text-[11px] text-slate-400">Artist nationality & canonical tags</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={musicbrainzEnabled}
+              onChange={(e) => setMusicbrainzEnabled(e.target.checked)}
+              className="h-4 w-4 accent-emerald-500"
+            />
+          </label>
+          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-4 py-3 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-white">Auto-Enrich New Likes</div>
+              <div className="text-[11px] text-slate-400">Runs automatically after live syncs</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={enrichmentAutoRun}
+              onChange={(e) => setEnrichmentAutoRun(e.target.checked)}
+              className="h-4 w-4 accent-emerald-500"
+            />
+          </label>
+        </div>
+
+        {/* Last.fm */}
+        <div className="rounded-xl border border-slate-800/90 bg-[#0B0E14]/70 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold text-white">Last.fm API (Optional • Free)</div>
+              <div className="text-[11px] text-slate-400">
+                Crowd-sourced track genres, subgenres & moods (also powers v0.5 similarity).
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleTestLastfm}
+              disabled={testingLastfm}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+            >
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+              {testingLastfm ? 'Testing...' : 'Test Last.fm'}
+            </button>
+          </div>
+          <input
+            type="password"
+            value={lastfmApiKey}
+            onChange={(e) => setLastfmApiKey(e.target.value)}
+            placeholder={hasLastfmKey ? '•••••••• (saved — leave blank to keep)' : 'Paste Last.fm API Key'}
+            className="w-full rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+          />
+          {lastfmTest && (
+            <div className={`text-xs ${lastfmTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {lastfmTest.message}
+            </div>
+          )}
+        </div>
+
+        {/* Pluggable AI / LLM Tagger */}
+        <div className="rounded-xl border border-slate-800/90 bg-[#0B0E14]/70 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Cpu className="h-3.5 w-3.5 text-amber-400" />
+                AI / LLM Batch Tagger (Optional)
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Plug in Gemini, Claude, OpenAI, or Ollama/OpenRouter for rich moods & custom vibes.
+              </div>
+            </div>
+            {aiProvider !== 'none' && (
+              <button
+                type="button"
+                onClick={handleTestAi}
+                disabled={testingAi}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+                {testingAi ? 'Testing...' : 'Test AI'}
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-400">Provider</label>
+              <select
+                value={aiProvider}
+                onChange={(e) => handleProviderChange(e.target.value as AiProviderType)}
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+              >
+                <option value="none">Disabled (Free APIs only)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="claude">Anthropic Claude</option>
+                <option value="openai">OpenAI (ChatGPT / Codex)</option>
+                <option value="openai_compatible">Custom OpenAI-Compatible (Ollama / OpenRouter)</option>
+              </select>
+            </div>
+            {aiProvider !== 'none' && (
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400">Model</label>
+                <input
+                  type="text"
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  placeholder={DEFAULT_MODELS[aiProvider]}
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          {aiProvider !== 'none' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400">
+                  API Key {aiProvider === 'openai_compatible' ? '(Optional for Ollama)' : ''}
+                </label>
+                <input
+                  type="password"
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                  placeholder={hasAiKey ? '•••••••• (saved — leave blank to keep)' : 'Paste API Key'}
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+              {aiProvider === 'openai_compatible' && (
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400">Base URL</label>
+                  <input
+                    type="url"
+                    value={aiBaseUrl}
+                    onChange={(e) => setAiBaseUrl(e.target.value)}
+                    placeholder="http://192.168.1.237:11434/v1"
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {aiTest && (
+            <div className={`text-xs ${aiTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {aiTest.message}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-3">
+          {enrichSaved && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+              <Check className="h-3.5 w-3.5" /> Enrichment settings saved
+            </span>
+          )}
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 cursor-pointer"
+          >
+            <Save className="h-4 w-4" />
+            Save Enrichment Settings
+          </button>
+        </div>
+      </form>
+
       {/* App & Sync Configuration */}
-      <form onSubmit={handleSave} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
+      <form onSubmit={handleSaveCore} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
         <h2 className="text-base font-semibold text-white">App & Live Sync Configuration</h2>
 
         <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
@@ -220,7 +570,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 cursor-pointer"
           >
             <Save className="h-4 w-4" />
-            Save Settings
+            Save Core Settings
           </button>
         </div>
       </form>

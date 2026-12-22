@@ -1,0 +1,231 @@
+import { CORE_GENRES, CORE_MOODS } from './taxonomy.js';
+
+export type AiProviderType = 'none' | 'gemini' | 'claude' | 'openai' | 'openai_compatible';
+
+export interface AiProviderConfig {
+  provider: AiProviderType;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+}
+
+export interface AiTrackInput {
+  id: string;
+  name: string;
+  artist: string;
+  album: string;
+  releaseYear: number | null;
+}
+
+export interface AiTrackTagOutput {
+  id: string;
+  genres: string[];
+  subgenres: string[];
+  moods: string[];
+  vibes: string[];
+  nationality: string | null;
+}
+
+export function getDefaultModelForProvider(provider: AiProviderType): string {
+  switch (provider) {
+    case 'gemini':
+      return 'gemini-2.5-flash';
+    case 'claude':
+      return 'claude-haiku-4-5-20251001';
+    case 'openai':
+      return 'gpt-4o-mini';
+    case 'openai_compatible':
+      return 'llama3.2';
+    default:
+      return '';
+  }
+}
+
+function buildTaggingPrompt(tracks: AiTrackInput[]): string {
+  const trackList = tracks
+    .map(
+      (t) =>
+        `- id: "${t.id}" | title: "${t.name}" | artist: "${t.artist}" | album: "${t.album}" | year: ${t.releaseYear ?? 'unknown'}`
+    )
+    .join('\n');
+
+  return `You are a music metadata expert. Classify each track below into structured JSON.
+Return ONLY a valid JSON array (no markdown fences, no commentary) where each element has:
+{
+  "id": "<exact track id>",
+  "genres": ["1 to 3 genres chosen primarily from: ${CORE_GENRES.join(', ')}"],
+  "subgenres": ["0 to 3 specific subgenres e.g. Thrash Metal, Synthpop, Boom Bap"],
+  "moods": ["1 to 2 moods chosen ONLY from: ${CORE_MOODS.join(', ')}"],
+  "vibes": ["1 to 3 concise vibe/activity tags e.g. Late Night Drive, Gym PR, Focus, Nostalgic, Road Trip"],
+  "nationality": "<artist nationality demonym e.g. American, British, Australian, Swedish, Japanese, or null if unsure>"
+}
+
+Tracks:
+${trackList}`;
+}
+
+export function parseAiJsonArray(rawText: string): AiTrackTagOutput[] {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const start = cleaned.indexOf('[');
+  const end = cleaned.lastIndexOf(']');
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error('AI response did not contain a valid JSON array.');
+  }
+
+  const parsed = JSON.parse(cleaned.slice(start, end + 1)) as unknown;
+  if (!Array.isArray(parsed)) {
+    throw new Error('Parsed AI output is not an array.');
+  }
+
+  return parsed
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      id: String(item.id || ''),
+      genres: Array.isArray(item.genres) ? item.genres.map(String) : [],
+      subgenres: Array.isArray(item.subgenres) ? item.subgenres.map(String) : [],
+      moods: Array.isArray(item.moods) ? item.moods.map(String) : [],
+      vibes: Array.isArray(item.vibes) ? item.vibes.map(String) : [],
+      nationality:
+        typeof item.nationality === 'string' && item.nationality.trim() && item.nationality.toLowerCase() !== 'null'
+          ? item.nationality.trim()
+          : null,
+    }))
+    .filter((item) => item.id.length > 0);
+}
+
+async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promise<string> {
+  const model = cfg.model.trim() || getDefaultModelForProvider(cfg.provider);
+
+  if (cfg.provider === 'gemini') {
+    if (!cfg.apiKey) throw new Error('Gemini API key is required.');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Gemini HTTP ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+
+  if (cfg.provider === 'claude') {
+    if (!cfg.apiKey) throw new Error('Anthropic Claude API key is required.');
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': cfg.apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 4096,
+        temperature: 0.2,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Claude HTTP ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      content?: Array<{ type: string; text?: string }>;
+    };
+    return data.content?.find((c) => c.type === 'text')?.text || '';
+  }
+
+  if (cfg.provider === 'openai' || cfg.provider === 'openai_compatible') {
+    const base =
+      cfg.provider === 'openai'
+        ? 'https://api.openai.com/v1'
+        : (cfg.baseUrl || 'http://127.0.0.1:11434/v1').replace(/\/+$/, '');
+    if (cfg.provider === 'openai' && !cfg.apiKey) {
+      throw new Error('OpenAI API key is required.');
+    }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: 'You output strict JSON arrays only.' },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`OpenAI-compatible HTTP ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return data.choices?.[0]?.message?.content || '';
+  }
+
+  throw new Error('AI provider is disabled.');
+}
+
+export async function tagTracksWithAi(
+  cfg: AiProviderConfig,
+  tracks: AiTrackInput[]
+): Promise<Map<string, AiTrackTagOutput>> {
+  const result = new Map<string, AiTrackTagOutput>();
+  if (cfg.provider === 'none' || tracks.length === 0) return result;
+
+  const prompt = buildTaggingPrompt(tracks);
+  const raw = await callProviderPrompt(cfg, prompt);
+  const parsed = parseAiJsonArray(raw);
+  for (const item of parsed) {
+    result.set(item.id, item);
+  }
+  return result;
+}
+
+export async function testAiProvider(
+  cfg: AiProviderConfig
+): Promise<{ ok: boolean; message: string }> {
+  if (cfg.provider === 'none') {
+    return { ok: false, message: 'Select an AI provider first.' };
+  }
+  try {
+    const sample: AiTrackInput[] = [
+      {
+        id: 'test-1',
+        name: 'Master of Puppets',
+        artist: 'Metallica',
+        album: 'Master of Puppets',
+        releaseYear: 1986,
+      },
+    ];
+    const map = await tagTracksWithAi(cfg, sample);
+    const tagged = map.get('test-1');
+    if (!tagged) {
+      return { ok: false, message: 'Provider responded, but did not return expected track JSON.' };
+    }
+    return {
+      ok: true,
+      message: `Connected! Sample tags: ${[...tagged.genres, ...tagged.moods].slice(0, 4).join(', ')}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'AI provider test failed.',
+    };
+  }
+}

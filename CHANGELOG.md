@@ -3,6 +3,17 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- **Background Metadata Enrichment Pipeline (`server/src/enrichment/`):** Rate-limited worker with permanent SQLite caching (`artists_cache` + enriched track columns), automatic post-sync enrichment, 15-minute background sweep, and live UI progress telemetry.
+- **MusicBrainz Enricher:** Free, zero-key artist nationality (`ISO → demonym`) and canonical tag resolver cached per artist.
+- **Last.fm Enricher:** Optional free API key integration (`track.getTopTags` + `artist.getTopTags`) with live **Test Last.fm** verification in Settings.
+- **Pluggable AI / LLM Batch Tagger:** Unified batch tagger supporting **Google Gemini**, **Anthropic Claude**, **OpenAI (ChatGPT)**, and **Custom OpenAI-Compatible** endpoints (Ollama, OpenRouter, local proxies) with **Test AI** button in Settings.
+- **Library Explorer Upgrades:** Enriched Genre, Mood, Vibe, and Nationality tag badges, multi-facet filtering (Mood, Nationality, Enrichment Status), inline **Edit Track Tags** modal (with `manual_override` protection), and single-track **Re-enrich** button.
+- **Dashboard Upgrades:** Live Enrichment Coverage % KPI card and enriched tag pills on Latest Liked Songs.
+- **Documentation & Tests:** Added `docs/ENRICHMENT_GUIDE.md` and unit test coverage for taxonomy mapping, LLM JSON parsing, and SQLite enrichment persistence.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
