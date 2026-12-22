@@ -59,9 +59,9 @@ Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTT
 | **`v0.1.0`** | Foundation, Branding, Setup Wizard, Live Liked Songs Sync, Library Explorer & Docker | ✅ Released |
 | **`v0.2.0`** | Metadata Enrichment Pipeline (MusicBrainz + Last.fm + Pluggable AI Tagger) | Next Up |
 | **`v0.3.0`** | Core Playlist Engine (All Categories, Live Playlist Sync, Overflow, Unlike Sync) | Planned |
-| **`v0.4.0`** | Visual `AND`/`OR` Combination Rule Builder, Live Dry-Run & Track Overrides | Planned |
-| **`v0.5.0`** | **Deezer Suggestions Engine** (Similarity Sliders, 30s Previews, Staging Checkboxes & Push) | Planned |
-| **`v0.6.0`** | Library Analytics Dashboard & Sync Health Telemetry | Planned |
+| **`v0.4.0`** | Combination Rule Builder, Live Dry-Run, Variant/Dedup Filters & Artist Caps | Planned |
+| **`v0.5.0`** | **Multi-Source Suggestions Engine** (Deezer + Last.fm + AI, Sliders, 30s Previews & Staging) | Planned |
+| **`v0.6.0`** | **Duplicate/Edition Auditor**, Library Analytics Dashboard & Sync Telemetry | Planned |
 | **`v1.0.0`** | Production Hardening, Optional Passcode Lock, Backup/Export & Final Docs | Planned |
 
 Full milestone details live in [ROADMAP.md](ROADMAP.md).

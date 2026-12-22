@@ -51,39 +51,49 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.4.0` — Combination Rule Builder, Live Dry-Run & Track Overrides
-**Goal:** Visual `AND`/`OR` playlist rule builder with instant preview before touching Spotify.
+## `v0.4.0` — Combination Rule Builder, Curation Filters & Track Overrides
+**Goal:** Visual `AND`/`OR` playlist rule builder with instant preview, smart curation filters, and playlist-level duplicate/variant protection.
 
 - [ ] Visual `AND` / `OR` Combination Rule Builder (`"Songs in this playlist must be..."`)
 - [ ] **Live Dry-Run Preview** (instant matching count & track list against local SQLite cache)
+- [ ] **Playlist-Level Auto-Dedup & Variant Filters:**
+  - Canonical track fingerprinting to prevent duplicate/alternate versions (Remaster, Deluxe, Compilation, Single) in the same playlist with configurable edition preference
+  - Toggleable variant filters: *Exclude Live*, *Exclude Acoustic/Demo*, *Exclude Remix*, *Exclude Skits (`< 90s`)*, *Clean/Explicit*
+- [ ] **Curation & Flow Controls:** Artist Cap per playlist (e.g. max 2–3 tracks per artist) + smart sort modes (*Recently Liked*, *Release Year*, *Interleaved Artists*, *BPM/Popularity*)
 - [ ] Per-playlist track overrides (**Pin** or **Exclude** individual tracks)
 - [ ] Custom playlist naming templates & descriptions
 - [ ] Cleanup pass, tests, GitHub release `v0.4.0`
 
 ---
 
-## `v0.5.0` — Deezer Suggestions Engine & Staging Sandbox
-**Goal:** Discover unowned tracks that fit any existing or new playlist using Deezer's free public similarity graph, tune suggestions with sliders, audition them with 30s previews, and push approved tracks into Spotify.
+## `v0.5.0` — Multi-Source Suggestions Engine & Staging Sandbox
+**Goal:** Discover unowned tracks that fit any existing or new playlist using selectable/blended similarity sources (**Deezer**, **Last.fm**, and optional **AI**), tune suggestions with sliders, audition with 30s previews, and push approved tracks into Spotify.
 
-- [ ] **Deezer Similarity Client** (free, no API key): artist/track matching (ISRC + fuzzy), `/artist/{id}/related`, `/artist/{id}/radio`, `/artist/{id}/top`, `rank` popularity score, `bpm`, and 30s `preview` URLs
+- [ ] **Multi-Source Similarity Backends (toggleable or blended consensus):**
+  - **Deezer** (free, no key): `/artist/{id}/related`, `/artist/{id}/radio`, `/artist/{id}/top`, `rank` popularity score, `bpm`, and 30s `preview` URLs
+  - **Last.fm** (free API key): `track.getSimilar` & `artist.getSimilar` with crowd-sourced match scores (`0.0–1.0`)
+  - **Optional AI / LLM Curator:** Vibe-based discovery blended alongside Deezer & Last.fm
 - [ ] **Strict Fuzzy Deduplication:** Normalizes titles & artists (stripping `- 20XX Remaster`, `- From "..." Soundtrack`, `(feat. ...)`, punctuation) so suggestions never duplicate tracks already in your Liked Songs or target playlists
 - [ ] **Interactive Tuning Sliders:**
   - Suggestion count slider (e.g. `10` – `100` tracks)
   - Similarity / discovery depth slider (*Core Match* ↔ *Balanced* ↔ *Adventurous*)
-  - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts* via Deezer `rank`)
+  - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts* via Deezer `rank` / Last.fm listeners)
 - [ ] **Color-Coded Staging Queue (Temporary Capacity):**
   - Stage suggestions inside any existing managed playlist (visually distinguished with a `"Suggested"` badge) or into a brand-new draft playlist
-  - Inline 30-second audio preview button per track
+  - Inline 30-second audio preview button per track (via Deezer `preview`)
   - Checkboxes to select approved tracks + one-click **Dismiss / Never Suggest Again**
-- [ ] **Push to Spotify:** Resolves approved Deezer tracks to Spotify URIs (ISRC lookup → title+artist fallback) and pushes them to the chosen existing or new Spotify playlist
+- [ ] **Push to Spotify:** Resolves approved tracks to Spotify URIs (ISRC lookup → title+artist fallback) and pushes them to the chosen existing or new Spotify playlist
 - [ ] Documentation: `docs/SUGGESTIONS_ENGINE.md`
 - [ ] Cleanup pass, tests, GitHub release `v0.5.0`
 
 ---
 
-## `v0.6.0` — Library Analytics Dashboard & Sync Telemetry
-**Goal:** Rich visual insights into your Liked Songs library and transparent server health monitoring.
+## `v0.6.0` — Library Duplicate Auditor, Analytics & Sync Telemetry
+**Goal:** Solve Spotify's multi-edition/remaster clutter ("40 versions of Master of Puppets"), plus rich visual insights into your library and server health.
 
+- [ ] **Duplicate & Alternate-Version Auditor:**
+  - Groups liked songs by canonical `(title, artist)` to surface duplicate editions (Deluxe, Remaster, Compilation, Greatest Hits, Single, Live) side-by-side
+  - Lets you pick the **canonical edition** (e.g. standard studio album) and optionally consolidate/swap duplicates in Spotify Liked Songs with full preview & confirmation
 - [ ] Interactive Analytics Dashboard (Decades, Top Genres/Subgenres, Moods, Nationalities, Monthly Liking Velocity & Streaks, Enrichment Coverage)
 - [ ] Sync Activity Log & Health Panel (recent runs, tracks added/removed, API errors, retry controls)
 - [ ] Cleanup pass, GitHub release `v0.6.0`
