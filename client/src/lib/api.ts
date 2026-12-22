@@ -1,5 +1,58 @@
 export type AiProviderType = 'none' | 'gemini' | 'claude' | 'openai' | 'openai_compatible';
 
+export type PlaylistCategory =
+  | 'mood'
+  | 'genre'
+  | 'decade'
+  | 'nationality'
+  | 'liked_at'
+  | 'latest'
+  | 'randomized'
+  | 'everything'
+  | 'partition';
+
+export interface PlaylistRule {
+  category: PlaylistCategory;
+  value?: string;
+  granularity?: 'month' | 'rolling_month' | 'season_north' | 'season_south' | 'year';
+  year?: number;
+  month?: number;
+  season?: 'Spring' | 'Summer' | 'Autumn' | 'Winter';
+  count?: number;
+  size?: number;
+  partitionIndex?: number;
+  cadence?: 'daily' | 'weekly';
+}
+
+export interface ManagedPlaylist {
+  id: string;
+  name: string;
+  description: string;
+  category: PlaylistCategory;
+  rule: PlaylistRule;
+  spotifyPlaylistIds: string[];
+  spotifyUrl: string | null;
+  enabled: boolean;
+  unlikeSync: boolean;
+  publicPlaylist: boolean;
+  refreshCadence: 'live' | 'daily' | 'weekly';
+  lastSyncedAt: string | null;
+  lastTrackCount: number;
+  liveMatchCount: number;
+  lastError: string | null;
+  createdAt: string;
+}
+
+export interface PlaylistPreset {
+  key: string;
+  name: string;
+  description: string;
+  category: PlaylistCategory;
+  rule: PlaylistRule;
+  cadence: 'live' | 'daily' | 'weekly';
+  matchCount: number;
+}
+
 export interface SyncLog {
   id: number;
   started_at: string;
@@ -35,6 +88,7 @@ export interface AppStatus {
   version: string;
   setupCompleted: boolean;
   redirectUri: string;
+  isLanHttp: boolean;
   hasCredentials: boolean;
   spotifyConnected: boolean;
   user: {
@@ -53,6 +107,7 @@ export interface AppStatus {
     hasLastfmKey: boolean;
     aiProvider: AiProviderType;
   };
+  managedPlaylistsCount: number;
   stats: {
     totalTracks: number;
     enrichedTracks: number;
@@ -69,6 +124,7 @@ export interface SettingsPayload {
   hasSpotifyClientSecret: boolean;
   publicUrl: string;
   redirectUri: string;
+  isLanHttp: boolean;
   syncIntervalMinutes: number;
   setupCompleted: boolean;
   enrichmentAutoRun: boolean;
@@ -149,10 +205,18 @@ export const api = {
     aiModel?: string;
     aiBaseUrl?: string;
   }) =>
-    request<{ ok: boolean; redirectUri: string }>('/api/settings', {
+    request<{ ok: boolean; redirectUri: string; isLanHttp: boolean }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
+  getAuthorizeUrl: () =>
+    request<{ url: string; redirectUri: string; isLanHttp: boolean }>('/api/auth/authorize-url'),
+  completeManualOAuth: (callbackUrl: string) =>
+    request<{ ok: boolean }>('/api/auth/complete-manual', {
+      method: 'POST',
+      body: JSON.stringify({ callbackUrl }),
+    }),
+  disconnectSpotify: () => request<{ ok: boolean }>('/api/auth/disconnect', { method: 'POST' }),
   triggerSync: (mode: 'incremental' | 'full' = 'incremental') =>
     request<{ ok: boolean; mode: string; syncState: LiveSyncState }>('/api/sync/trigger', {
       method: 'POST',
@@ -179,7 +243,49 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  disconnectSpotify: () => request<{ ok: boolean }>('/api/auth/disconnect', { method: 'POST' }),
+  getPlaylists: () =>
+    request<{ managed: ManagedPlaylist[]; presets: PlaylistPreset[] }>('/api/playlists'),
+  createPlaylist: (payload: {
+    name: string;
+    description?: string;
+    rule: PlaylistRule;
+    unlikeSync?: boolean;
+    publicPlaylist?: boolean;
+    refreshCadence?: 'live' | 'daily' | 'weekly';
+    syncNow?: boolean;
+  }) =>
+    request<{ ok: boolean; playlist: ManagedPlaylist }>('/api/playlists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updatePlaylist: (
+    id: string,
+    patch: {
+      name?: string;
+      description?: string;
+      enabled?: boolean;
+      unlikeSync?: boolean;
+      publicPlaylist?: boolean;
+      refreshCadence?: string;
+    }
+  ) =>
+    request<{ ok: boolean; playlist: ManagedPlaylist }>(`/api/playlists/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deletePlaylist: (id: string) =>
+    request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  syncPlaylist: (id: string) =>
+    request<{ ok: boolean; playlist: ManagedPlaylist }>(
+      `/api/playlists/${encodeURIComponent(id)}/sync`,
+      { method: 'POST' }
+    ),
+  syncAllPlaylists: () =>
+    request<{ ok: boolean; synced: number; failed: number }>('/api/playlists/sync-all', {
+      method: 'POST',
+    }),
   getLibrary: (params: {
     q?: string;
     decade?: string;

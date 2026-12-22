@@ -16,7 +16,12 @@ export const SPOTIFY_SCOPES = [
   'playlist-modify-public',
 ].join(' ');
 
-const pendingStates = new Map<string, number>();
+interface PendingOAuthState {
+  createdAt: number;
+  redirectUri: string;
+}
+
+const pendingStates = new Map<string, PendingOAuthState>();
 
 export function getSpotifyCredentials(): { clientId: string; clientSecret: string } {
   const clientId = (getSetting('spotify_client_id') || config.envSpotifyClientId || '').trim();
@@ -28,59 +33,138 @@ export function getSpotifyCredentials(): { clientId: string; clientSecret: strin
   return { clientId, clientSecret };
 }
 
-export function resolveBaseUrl(req?: Request): string {
+export function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === '127.0.0.1' || h === '[::1]' || h === '::1';
+}
+
+export function resolveRedirectInfo(req?: Request): {
+  redirectUri: string;
+  isLanHttp: boolean;
+  detectedOrigin: string;
+} {
   const configured = (getSetting('public_url') || config.publicUrl || '').trim();
-  if (configured) return configured.replace(/\/+$/, '');
-  if (req) {
-    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol;
-    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host');
-    if (host) {
-      // Spotify requires 127.0.0.1 instead of localhost for loopback HTTP redirect URIs
-      const normalizedHost = host.replace(/^localhost(?=[:/]|$)/i, '127.0.0.1');
-      return `${proto}://${normalizedHost}`;
+  if (configured) {
+    const clean = configured.replace(/\/+$/, '');
+    try {
+      const parsed = new URL(clean);
+      const secure = parsed.protocol === 'https:' || isLoopbackHost(parsed.hostname);
+      if (secure) {
+        return {
+          redirectUri: `${clean}/api/auth/callback`,
+          isLanHttp: false,
+          detectedOrigin: clean,
+        };
+      }
+      // If user accidentally typed an insecure LAN http:// URL, fall back to 127.0.0.1:<port>
+      const port = parsed.port || String(config.port);
+      return {
+        redirectUri: `http://127.0.0.1:${port}/api/auth/callback`,
+        isLanHttp: true,
+        detectedOrigin: clean,
+      };
+    } catch {
+      // ignore invalid URL and fall through
     }
   }
-  return `http://127.0.0.1:${config.port}`;
+
+  if (req) {
+    const proto =
+      (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol;
+    const host =
+      (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host');
+    if (host) {
+      const origin = `${proto}://${host}`;
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol === 'https:') {
+          return {
+            redirectUri: `${origin}/api/auth/callback`,
+            isLanHttp: false,
+            detectedOrigin: origin,
+          };
+        }
+        const port = parsed.port || String(config.port);
+        if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+          return {
+            redirectUri: `http://127.0.0.1:${port}/api/auth/callback`,
+            isLanHttp: false,
+            detectedOrigin: origin,
+          };
+        }
+        // LAN HTTP (e.g. http://192.168.1.237:8788 or http://abdullahserver:8788):
+        // Spotify rejects non-loopback http:// with "redirect_uri: Insecure".
+        // Use Spotify-approved loopback URI + assisted paste-back flow in Setup Wizard.
+        return {
+          redirectUri: `http://127.0.0.1:${port}/api/auth/callback`,
+          isLanHttp: true,
+          detectedOrigin: origin,
+        };
+      } catch {
+        // fall through
+      }
+    }
+  }
+
+  const fallback = `http://127.0.0.1:${config.port}`;
+  return {
+    redirectUri: `${fallback}/api/auth/callback`,
+    isLanHttp: false,
+    detectedOrigin: fallback,
+  };
 }
 
 export function getRedirectUri(req?: Request): string {
-  return `${resolveBaseUrl(req)}/api/auth/callback`;
+  return resolveRedirectInfo(req).redirectUri;
 }
 
-export function buildAuthorizeUrl(req?: Request): string {
+export function buildAuthorizeDetails(req?: Request): {
+  url: string;
+  redirectUri: string;
+  isLanHttp: boolean;
+} {
   const { clientId } = getSpotifyCredentials();
   if (!clientId) {
     throw new Error('Spotify Client ID is not configured yet.');
   }
 
-  // Prune expired states (> 15 minutes)
   const now = Date.now();
-  for (const [k, ts] of pendingStates.entries()) {
-    if (now - ts > 15 * 60 * 1000) pendingStates.delete(k);
+  for (const [k, entry] of pendingStates.entries()) {
+    if (now - entry.createdAt > 20 * 60 * 1000) pendingStates.delete(k);
   }
 
+  const info = resolveRedirectInfo(req);
   const state = crypto.randomBytes(16).toString('hex');
-  pendingStates.set(state, now);
+  pendingStates.set(state, { createdAt: now, redirectUri: info.redirectUri });
 
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
     scope: SPOTIFY_SCOPES,
-    redirect_uri: getRedirectUri(req),
+    redirect_uri: info.redirectUri,
     state,
     show_dialog: 'true',
   });
 
-  return `${SPOTIFY_ACCOUNTS_BASE}/authorize?${params.toString()}`;
+  return {
+    url: `${SPOTIFY_ACCOUNTS_BASE}/authorize?${params.toString()}`,
+    redirectUri: info.redirectUri,
+    isLanHttp: info.isLanHttp,
+  };
 }
 
-export function consumeOAuthState(state: string): boolean {
-  if (!state || !pendingStates.has(state)) return false;
+export function consumeOAuthState(state: string): PendingOAuthState | null {
+  if (!state) return null;
+  const entry = pendingStates.get(state);
+  if (!entry) return null;
   pendingStates.delete(state);
-  return true;
+  return entry;
 }
 
-export async function exchangeCodeForTokens(code: string, req?: Request): Promise<void> {
+export async function exchangeCodeForTokens(
+  code: string,
+  redirectUri: string
+): Promise<void> {
   const { clientId, clientSecret } = getSpotifyCredentials();
   if (!clientId || !clientSecret) {
     throw new Error('Spotify Client ID and Client Secret must be configured.');
@@ -89,7 +173,7 @@ export async function exchangeCodeForTokens(code: string, req?: Request): Promis
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
-    redirect_uri: getRedirectUri(req),
+    redirect_uri: redirectUri,
   });
 
   const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
@@ -147,7 +231,6 @@ export async function getValidAccessToken(): Promise<string> {
     throw new Error('Spotify account is not connected.');
   }
 
-  // Refresh 2 minutes before expiry
   if (Date.now() < auth.expires_at - 120_000) {
     return auth.access_token;
   }
@@ -198,7 +281,11 @@ export async function getValidAccessToken(): Promise<string> {
   return data.access_token;
 }
 
-export async function spotifyFetch<T>(endpoint: string, init?: RequestInit, retries = 3): Promise<T> {
+export async function spotifyFetch<T>(
+  endpoint: string,
+  init?: RequestInit,
+  retries = 3
+): Promise<T> {
   const token = await getValidAccessToken();
   const url = endpoint.startsWith('http') ? endpoint : `${SPOTIFY_API_BASE}${endpoint}`;
 
@@ -260,4 +347,101 @@ export async function fetchLikedTracksPage(
   offset = 0
 ): Promise<SpotifySavedTracksPage> {
   return spotifyFetch<SpotifySavedTracksPage>(`/me/tracks?limit=${limit}&offset=${offset}`);
+}
+
+// --- Spotify Playlist Management (2026 Web API with safe fallback) ---
+
+export interface SpotifyPlaylistCreated {
+  id: string;
+  name: string;
+  external_urls?: { spotify?: string };
+}
+
+export async function createSpotifyPlaylist(
+  name: string,
+  description: string,
+  isPublic = false
+): Promise<SpotifyPlaylistCreated> {
+  try {
+    return await spotifyFetch<SpotifyPlaylistCreated>('/me/playlists', {
+      method: 'POST',
+      body: JSON.stringify({ name, description, public: isPublic }),
+    });
+  } catch (err) {
+    // Fallback for older accounts/environments if /me/playlists returns 404/405
+    const auth = getSpotifyAuth();
+    if (auth && err instanceof Error && /Spotify API (404|405)/.test(err.message)) {
+      return spotifyFetch<SpotifyPlaylistCreated>(
+        `/users/${encodeURIComponent(auth.user_id)}/playlists`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ name, description, public: isPublic }),
+        }
+      );
+    }
+    throw err;
+  }
+}
+
+export async function fetchPlaylistTrackIds(playlistId: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let nextUrl: string | null = `/playlists/${encodeURIComponent(playlistId)}/tracks?fields=items(track(id)),next&limit=100`;
+
+  while (nextUrl) {
+    const page: {
+      items?: Array<{ track?: { id?: string | null } | null; item?: { id?: string | null } | null }>;
+      next?: string | null;
+    } = await spotifyFetch(nextUrl);
+
+    for (const entry of page.items || []) {
+      const id = entry.track?.id || entry.item?.id;
+      if (id) ids.add(id);
+    }
+    nextUrl = page.next || null;
+  }
+
+  return ids;
+}
+
+export async function addTracksToSpotifyPlaylist(
+  playlistId: string,
+  uris: string[]
+): Promise<void> {
+  const encodedId = encodeURIComponent(playlistId);
+  for (let i = 0; i < uris.length; i += 100) {
+    const batch = uris.slice(i, i + 100);
+    await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+      method: 'POST',
+      body: JSON.stringify({ uris: batch }),
+    });
+  }
+}
+
+export async function removeTracksFromSpotifyPlaylist(
+  playlistId: string,
+  uris: string[]
+): Promise<void> {
+  const encodedId = encodeURIComponent(playlistId);
+  for (let i = 0; i < uris.length; i += 100) {
+    const batch = uris.slice(i, i + 100);
+    await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+      method: 'DELETE',
+      body: JSON.stringify({ tracks: batch.map((uri) => ({ uri })) }),
+    });
+  }
+}
+
+export async function replaceSpotifyPlaylistTracks(
+  playlistId: string,
+  uris: string[]
+): Promise<void> {
+  const encodedId = encodeURIComponent(playlistId);
+  const firstBatch = uris.slice(0, 100);
+  await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+    method: 'PUT',
+    body: JSON.stringify({ uris: firstBatch }),
+  });
+  if (uris.length > 100) {
+    await addTracksToSpotifyPlaylist(playlistId, uris.slice(100));
+  }
 }

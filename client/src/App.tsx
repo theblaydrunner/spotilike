@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
+import { Playlists } from './pages/Playlists';
 import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
 import { api, type AppStatus } from './lib/api';
@@ -64,6 +65,10 @@ export function App() {
             }
           />
           <Route path="/setup" element={<SetupWizard status={status} refreshStatus={refreshStatus} />} />
+          <Route
+            path="/playlists"
+            element={<Playlists status={status} refreshStatus={refreshStatus} />}
+          />
           <Route path="/library" element={<Library />} />
           <Route
             path="/settings"

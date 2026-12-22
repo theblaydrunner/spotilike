@@ -5,10 +5,13 @@ import {
   getEnrichmentSettings,
   runEnrichmentBatch,
 } from './enrichment/pipeline.js';
+import { syncAllEnabledPlaylists } from './rules/syncPlaylists.js';
 import { getLiveSyncState, runLikedSongsSync } from './sync.js';
 
 let syncTask: ScheduledTask | null = null;
 let enrichmentTask: ScheduledTask | null = null;
+let dailyPlaylistTask: ScheduledTask | null = null;
+let weeklyPlaylistTask: ScheduledTask | null = null;
 
 export function getSyncIntervalMinutes(): number {
   const raw = Number(getSetting('sync_interval_minutes') || '10');
@@ -18,14 +21,13 @@ export function getSyncIntervalMinutes(): number {
 }
 
 export function startSyncWorker(): void {
-  if (syncTask) {
-    syncTask.stop();
-    syncTask = null;
+  for (const t of [syncTask, enrichmentTask, dailyPlaylistTask, weeklyPlaylistTask]) {
+    if (t) t.stop();
   }
-  if (enrichmentTask) {
-    enrichmentTask.stop();
-    enrichmentTask = null;
-  }
+  syncTask = null;
+  enrichmentTask = null;
+  dailyPlaylistTask = null;
+  weeklyPlaylistTask = null;
 
   const minutes = getSyncIntervalMinutes();
   const expr = minutes >= 60 ? '0 * * * *' : `*/${minutes} * * * *`;
@@ -41,7 +43,6 @@ export function startSyncWorker(): void {
     }
   });
 
-  // Periodic background enrichment sweep every 15 minutes for any remaining unenriched tracks
   enrichmentTask = cron.schedule('*/15 * * * *', async () => {
     if (!getEnrichmentSettings().autoRun) return;
     if (getEnrichmentProgress().running) return;
@@ -49,11 +50,26 @@ export function startSyncWorker(): void {
     if (stats.pendingEnrichment <= 0) return;
     try {
       await runEnrichmentBatch({ limit: 50 });
+      await syncAllEnabledPlaylists('live');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[worker] enrichment sweep failed: ${msg}`);
     }
   });
 
-  console.log(`[worker] Live sync scheduler active (every ${minutes} min) + enrichment sweep (15 min)`);
+  // Daily 04:00 refresh for daily randomized playlists
+  dailyPlaylistTask = cron.schedule('0 4 * * *', async () => {
+    if (!getSpotifyAuth()) return;
+    await syncAllEnabledPlaylists('daily');
+  });
+
+  // Weekly Monday 04:15 refresh for weekly randomized playlists
+  weeklyPlaylistTask = cron.schedule('15 4 * * 1', async () => {
+    if (!getSpotifyAuth()) return;
+    await syncAllEnabledPlaylists('weekly');
+  });
+
+  console.log(
+    `[worker] Live sync (${minutes}m) + enrichment sweep (15m) + daily/weekly playlist schedulers active`
+  );
 }

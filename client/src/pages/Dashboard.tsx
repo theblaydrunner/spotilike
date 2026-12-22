@@ -30,12 +30,12 @@ const DEMO_TRACKS = [
 ];
 
 const UPCOMING_CATEGORIES = [
-  { name: 'Mood', desc: 'Beats, Chill, High Energy, Moody, Party, Upbeat', icon: Sparkles, version: 'v0.3' },
-  { name: 'Genre & Subgenre', desc: '37+ genres enriched via MusicBrainz, Last.fm & AI', icon: Music, version: 'v0.3' },
-  { name: 'Decade', desc: '1940s through 2020s auto-sorted from release date', icon: Calendar, version: 'v0.3' },
-  { name: 'Nationality', desc: '35+ artist nationalities via MusicBrainz', icon: Globe, version: 'v0.3' },
-  { name: 'Liked At & Latest N', desc: 'Monthly, Seasonal, Yearly & rolling 50–500 windows', icon: Clock, version: 'v0.3' },
-  { name: 'Randomized & Combo', desc: 'Daily/Weekly shuffles + visual AND/OR rule builder', icon: Shuffle, version: 'v0.4' },
+  { name: 'Mood', desc: 'Beats, Chill, High Energy, Moody, Party, Upbeat', icon: Sparkles, version: 'Live' },
+  { name: 'Genre & Subgenre', desc: '37+ genres enriched via MusicBrainz, Last.fm & AI', icon: Music, version: 'Live' },
+  { name: 'Decade', desc: '1940s through 2020s auto-sorted from release date', icon: Calendar, version: 'Live' },
+  { name: 'Nationality', desc: '35+ artist nationalities via MusicBrainz', icon: Globe, version: 'Live' },
+  { name: 'Liked At & Latest N', desc: 'Monthly, Seasonal, Yearly & rolling 50–500 windows', icon: Clock, version: 'Live' },
+  { name: 'Randomized & Everything', desc: 'Daily/Weekly shuffles, Partitions & 10k auto-overflow', icon: Shuffle, version: 'Live' },
 ];
 
 export function Dashboard({ status, onSyncNow }: DashboardProps) {
@@ -287,37 +287,43 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
         </div>
       </div>
 
-      {/* Playlist Automation Roadmap Grid */}
+      {/* Playlist Generators Grid */}
       <div>
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-amber-400" />
-            <h2 className="text-base font-semibold text-white">Playlist Generators (Roadmap)</h2>
+            <Layers className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-base font-semibold text-white">
+              Playlist Generators ({status?.managedPlaylistsCount || 0} active)
+            </h2>
           </div>
-          <span className="text-xs text-slate-500">
-            Foundation live in v0.1 • Enrichment in v0.2 • Auto-Playlists in v0.3–v0.4
-          </span>
+          <Link
+            to="/playlists"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+          >
+            Open Playlists Hub →
+          </Link>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {UPCOMING_CATEGORIES.map((cat) => {
             const Icon = cat.icon;
             return (
-              <div
+              <Link
                 key={cat.name}
-                className="rounded-2xl border border-slate-800/80 bg-[#131822]/80 p-5 transition hover:border-slate-700"
+                to="/playlists"
+                className="rounded-2xl border border-slate-800/80 bg-[#131822]/80 p-5 transition hover:border-emerald-500/40"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800/90 text-emerald-400">
                     <Icon className="h-4 w-4" />
                   </div>
-                  <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
                     {cat.version}
                   </span>
                 </div>
                 <h3 className="mt-3 text-sm font-semibold text-white">{cat.name}</h3>
                 <p className="mt-1 text-xs text-slate-400">{cat.desc}</p>
-              </div>
+              </Link>
             );
           })}
         </div>

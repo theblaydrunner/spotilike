@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Info,
   Music2,
   RefreshCw,
   ShieldCheck,
@@ -31,9 +32,15 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
   const [hasExistingSecret, setHasExistingSecret] = useState(false);
   const [publicUrl, setPublicUrl] = useState('');
   const [redirectUri, setRedirectUri] = useState('');
+  const [isLanHttp, setIsLanHttp] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(urlError);
+
+  // Assisted LAN HTTP paste-back OAuth state
+  const [awaitingManualPaste, setAwaitingManualPaste] = useState(false);
+  const [manualCallbackUrl, setManualCallbackUrl] = useState('');
+  const [completingManual, setCompletingManual] = useState(false);
 
   useEffect(() => {
     api.getSettings().then((s) => {
@@ -41,6 +48,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
       setHasExistingSecret(s.hasSpotifyClientSecret);
       setPublicUrl(s.publicUrl);
       setRedirectUri(s.redirectUri);
+      setIsLanHttp(s.isLanHttp);
     });
   }, []);
 
@@ -54,9 +62,20 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
     }
   }, [urlConnected, status?.spotifyConnected, status?.stats.totalTracks]);
 
-  const effectiveRedirectUri = publicUrl.trim()
-    ? `${publicUrl.trim().replace(/\/+$/, '')}/api/auth/callback`
-    : redirectUri || `${window.location.origin.replace('://localhost', '://127.0.0.1')}/api/auth/callback`;
+  const effectiveRedirectUri = (() => {
+    const trimmed = publicUrl.trim().replace(/\/+$/, '');
+    if (trimmed) {
+      try {
+        const u = new URL(trimmed);
+        if (u.protocol === 'https:' || u.hostname === '127.0.0.1') {
+          return `${trimmed}/api/auth/callback`;
+        }
+      } catch {
+        // ignore invalid draft URL
+      }
+    }
+    return redirectUri || `http://127.0.0.1:${window.location.port || '8788'}/api/auth/callback`;
+  })();
 
   const copyRedirectUri = async () => {
     await navigator.clipboard.writeText(effectiveRedirectUri);
@@ -64,7 +83,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleSaveCredentials = async (andConnect: boolean) => {
+  const handleSaveAndConnect = async () => {
     setError(null);
     if (!clientId.trim()) {
       setError('Please enter your Spotify Client ID.');
@@ -77,19 +96,49 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
 
     setSaving(true);
     try {
-      await api.saveSettings({
+      const saved = await api.saveSettings({
         spotifyClientId: clientId.trim(),
         spotifyClientSecret: clientSecret.trim() || undefined,
         publicUrl: publicUrl.trim(),
       });
+      setRedirectUri(saved.redirectUri);
+      setIsLanHttp(saved.isLanHttp);
+      if (clientSecret.trim()) setHasExistingSecret(true);
       await refreshStatus();
-      if (andConnect) {
-        window.location.href = '/api/auth/login';
+
+      const auth = await api.getAuthorizeUrl();
+      if (auth.isLanHttp) {
+        // Open Spotify in a new tab and prompt user to paste back the 127.0.0.1 redirect URL
+        window.open(auth.url, '_blank', 'noopener,noreferrer');
+        setAwaitingManualPaste(true);
+      } else {
+        window.location.href = auth.url;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save credentials');
+      setError(err instanceof Error ? err.message : 'Failed to start Spotify OAuth');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCompleteManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!manualCallbackUrl.trim()) {
+      setError('Paste the full URL from the Spotify redirect tab.');
+      return;
+    }
+    setCompletingManual(true);
+    try {
+      await api.completeManualOAuth(manualCallbackUrl.trim());
+      setAwaitingManualPaste(false);
+      setManualCallbackUrl('');
+      await refreshStatus();
+      setStep(3);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to complete Spotify login');
+    } finally {
+      setCompletingManual(false);
     }
   };
 
@@ -124,7 +173,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-white">Welcome to Spotilike</h1>
         <p className="mt-1.5 text-sm text-slate-400">
-          Connect your Spotify Premium account in 4 quick steps — no manual .env editing required.
+          Connect your Spotify Premium account in 4 quick steps — works over LAN HTTP or HTTPS.
         </p>
       </div>
 
@@ -176,7 +225,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
           <h2 className="text-lg font-semibold text-white">1. Create a Spotify Developer App</h2>
           <p className="mt-1 text-sm text-slate-400">
             Spotify requires a free Developer App under your Premium account to grant Spotilike live
-            access to your Liked Songs.
+            access to your Liked Songs and playlists.
           </p>
 
           <ol className="mt-5 space-y-3 text-sm text-slate-300">
@@ -194,7 +243,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
                 >
                   Spotify Developer Dashboard <ExternalLink className="h-3 w-3" />
                 </a>{' '}
-                and click <strong className="text-white">Create app</strong>.
+                and click <strong className="text-white">Create app</strong> (or edit your existing Spotilike app).
               </span>
             </li>
             <li className="flex gap-3">
@@ -202,8 +251,8 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
                 2
               </span>
               <span>
-                Check <strong className="text-white">Web API</strong> and paste the exact{' '}
-                <strong className="text-white">Redirect URI</strong> below:
+                Check <strong className="text-white">Web API</strong> and add this exact{' '}
+                <strong className="text-white">Redirect URI</strong>:
               </span>
             </li>
           </ol>
@@ -222,9 +271,21 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
             </div>
           </div>
 
+          {isLanHttp && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+              <span>
+                <strong>LAN HTTP mode detected:</strong> Spotify blocks plain LAN IP{' '}
+                <code>http://192.168...</code> redirect URIs with <code>redirect_uri: Insecure</code>.
+                Spotilike automatically uses Spotify-approved <code>127.0.0.1</code> so you can connect
+                without needing HTTPS!
+              </span>
+            </div>
+          )}
+
           <div className="mt-4">
             <label className="block text-xs font-medium text-slate-400">
-              Optional: Reverse Proxy / Public URL override
+              Optional: HTTPS Reverse Proxy URL (if you have one)
             </label>
             <input
               type="url"
@@ -233,10 +294,6 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
               placeholder="https://spotilike.yourdomain.com"
               className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
             />
-            <p className="mt-1 text-xs text-slate-500">
-              Leave blank to auto-detect. For local HTTP testing, Spotify requires 127.0.0.1 instead
-              of localhost.
-            </p>
           </div>
 
           <div className="mt-6 flex justify-end">
@@ -258,7 +315,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
           <p className="mt-1 text-sm text-slate-400">
             Paste your <strong className="text-slate-200">Client ID</strong> and{' '}
             <strong className="text-slate-200">Client Secret</strong> from Spotify Developer Dashboard →
-            Settings. Stored locally in your SQLite volume.
+            Settings.
           </p>
 
           <div className="mt-5 space-y-4">
@@ -291,7 +348,7 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
 
           <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
             <ShieldCheck className="h-4 w-4 text-emerald-500/80" />
-            Credentials never leave your server — they live in your mounted Docker SQLite database.
+            Credentials stay on your homelab inside your mounted Docker SQLite database.
           </div>
 
           <div className="mt-6 flex items-center justify-between">
@@ -305,13 +362,51 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
             <button
               type="button"
               disabled={saving}
-              onClick={() => handleSaveCredentials(true)}
+              onClick={handleSaveAndConnect}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
             >
-              {saving ? 'Saving...' : 'Save & Connect Spotify'}
-              <ArrowRight className="h-4 w-4" />
+              {saving
+                ? 'Preparing...'
+                : isLanHttp
+                ? 'Save & Open Spotify Login'
+                : 'Save & Connect Spotify'}
+              <ExternalLink className="h-4 w-4" />
             </button>
           </div>
+
+          {/* Assisted LAN HTTP Paste-Back Box */}
+          {(awaitingManualPaste || isLanHttp) && (
+            <form
+              onSubmit={handleCompleteManual}
+              className="mt-6 rounded-xl border border-emerald-500/30 bg-[#0B0E14] p-4 space-y-3"
+            >
+              <div className="text-xs font-semibold text-emerald-300">
+                LAN HTTP Quick Finish (No HTTPS Required)
+              </div>
+              <p className="text-xs text-slate-400">
+                After clicking <strong className="text-slate-200">Agree</strong> on Spotify, the new
+                tab will redirect to <code>{effectiveRedirectUri}?code=...</code> (it may say "Unable
+                to connect" — that's completely normal!). Copy that <strong>entire URL</strong> from
+                the new tab's address bar and paste it below:
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={manualCallbackUrl}
+                  onChange={(e) => setManualCallbackUrl(e.target.value)}
+                  placeholder="http://127.0.0.1:8788/api/auth/callback?code=...&state=..."
+                  className="flex-1 rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={completingManual}
+                  className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                >
+                  {completingManual ? 'Connecting...' : 'Complete Login'}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -334,11 +429,10 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
             {status?.syncState.running ? (
               <div className="space-y-3">
                 <RefreshCw className="mx-auto h-8 w-8 animate-spin text-emerald-400" />
-                <div className="text-sm font-medium text-white">
-                  Importing your Liked Songs...
-                </div>
+                <div className="text-sm font-medium text-white">Importing your Liked Songs...</div>
                 <div className="text-xs text-slate-400">
-                  Fetched <span className="font-semibold text-emerald-300">{status.syncState.fetched}</span>
+                  Fetched{' '}
+                  <span className="font-semibold text-emerald-300">{status.syncState.fetched}</span>
                   {status.syncState.totalEstimate ? ` of ${status.syncState.totalEstimate}` : ''} tracks (
                   {status.syncState.added} new)
                 </div>
@@ -348,7 +442,9 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
                 <Music2 className="mx-auto h-8 w-8 text-emerald-400" />
                 <div className="text-sm text-slate-300">
                   Imported tracks so far:{' '}
-                  <span className="font-semibold text-white">{status?.stats.totalTracks || 0}</span>
+                  <span className="font-semibold text-white">
+                    {status?.stats.totalTracks || 0}
+                  </span>
                 </div>
                 <button
                   type="button"

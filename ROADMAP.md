@@ -37,17 +37,17 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.3.0` — Core Playlist Engine & Live Playlist Sync
+## `v0.3.0` — Core Playlist Engine & Live Playlist Sync ✅
 **Goal:** Replicate all Standard and Premium `likedsongsmanager.com` playlist types with zero limits and automatic background syncing to Spotify.
 
-- [ ] Rule evaluation engine + unit test suite
-- [ ] Standard categories: **Mood** (6+ & custom), **Genre/Subgenre** (37+), **Decade** (1940s–2020s), **Nationality** (35+)
-- [ ] Time & Utility categories: **Liked At** (Month, Rolling Month, Season N/S, Year), **Latest-N** sliding window (50/100/200/500), **Randomized** (Daily 50 / Weekly 200), **Everything & Partitions** (50/100/200)
-- [ ] Automatic **10,000-track playlist overflow** (`Playlist 2`, `Playlist 3`, …)
-- [ ] Playlists Hub UI: category browser, 1-click creation, managed playlist controls (pause/resume/force-sync/delete)
-- [ ] Respect manual removals in Spotify + optional **True Unlike Sync** toggle per playlist
-- [ ] Documentation: `docs/PLAYLIST_RULES.md`
-- [ ] Cleanup pass, tests, GitHub release `v0.3.0`
+- [x] Rule evaluation engine + unit test suite
+- [x] Standard categories: **Mood** (6+ & custom), **Genre/Subgenre** (37+), **Decade** (1940s–2020s), **Nationality** (35+)
+- [x] Time & Utility categories: **Liked At** (Month, Rolling Month, Season N/S, Year), **Latest-N** sliding window (50/100/200/500), **Randomized** (Daily 50 / Weekly 200), **Everything & Partitions** (50/100/200)
+- [x] Automatic **10,000-track playlist overflow** (`Playlist 2`, `Playlist 3`, …)
+- [x] Playlists Hub UI: category browser, 1-click creation, managed playlist controls (pause/resume/force-sync/delete)
+- [x] Respect manual removals in Spotify + optional **True Unlike Sync** toggle per playlist
+- [x] Documentation: `docs/PLAYLIST_RULES.md`
+- [x] Cleanup pass, tests, GitHub release `v0.3.0`
 
 ---
 

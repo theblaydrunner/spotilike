@@ -3,6 +3,17 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-23
+
+### Fixed
+- **Spotify LAN HTTP OAuth (`redirect_uri: Insecure`):** Spotilike now automatically detects non-loopback LAN `http://` access (e.g. `http://192.168.1.237:8788`), switches the Spotify Redirect URI to Spotify-approved `http://127.0.0.1:<port>/api/auth/callback`, and provides a built-in **LAN HTTP Quick Finish** paste-back box in the Setup Wizard so homelab users can connect Spotify with zero HTTPS or tunnel setup.
+
+### Added
+- **Core Playlist Engine (`server/src/rules/`):** Full evaluation engine covering Mood, Genre/Subgenre (37+), Decade (1940s–2020s), Nationality (35+), Liked-At (Rolling Month, Month, Season North/South, Year), Latest-N sliding windows (50/100/200/500), Randomized (Daily 50 / Weekly 200), and Everything & Partitions (50/100/200).
+- **Live Playlist Sync Engine:** Automatically creates and updates Spotify playlists with **10,000-track auto-overflow** (`Name 2`, `Name 3`, …), **manual-removal respect** via `playlist_track_history`, optional **True Unlike Sync** toggle per playlist, and daily/weekly cron schedulers.
+- **Playlists Hub UI (`/playlists`):** Category preset browser with live local matching song counts, 1-click playlist creation, and active managed playlist controls (Sync Now, Sync All, Pause/Resume, Unlike Sync toggle, Delete).
+- **Docs & Tests:** Added `docs/PLAYLIST_RULES.md`, updated `docs/SETUP_GUIDE.md`, and added unit tests covering all playlist rule types, 10k overflow chunking, and LAN HTTP OAuth redirect normalization.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

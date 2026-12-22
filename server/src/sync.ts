@@ -11,6 +11,7 @@ import {
   getEnrichmentSettings,
   runEnrichmentBatch,
 } from './enrichment/pipeline.js';
+import { syncAllEnabledPlaylists } from './rules/syncPlaylists.js';
 import { fetchLikedTracksPage } from './spotify.js';
 
 export interface LiveSyncState {
@@ -130,12 +131,21 @@ export async function runLikedSongsSync(
       db
     );
 
-    // Kick off background metadata enrichment for newly imported tracks
-    if (added > 0 && getEnrichmentSettings().autoRun && !getEnrichmentProgress().running) {
-      runEnrichmentBatch({ limit: Math.min(added + 25, 250) }).catch((err) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error(`[enrichment] post-sync batch failed: ${msg}`);
-      });
+    // Kick off background metadata enrichment + live playlist sync for newly imported tracks
+    if (added > 0) {
+      if (getEnrichmentSettings().autoRun && !getEnrichmentProgress().running) {
+        runEnrichmentBatch({ limit: Math.min(added + 25, 250) })
+          .then(() => syncAllEnabledPlaylists('live'))
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            console.error(`[enrichment] post-sync batch failed: ${msg}`);
+          });
+      } else {
+        syncAllEnabledPlaylists('live').catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[playlists] post-sync playlist update failed: ${msg}`);
+        });
+      }
     }
 
     return { fetched, added, totalRemote };

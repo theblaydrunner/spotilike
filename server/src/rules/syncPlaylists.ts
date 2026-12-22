@@ -1,0 +1,174 @@
+import {
+  getAllTracks,
+  getManagedPlaylistById,
+  getPlaylistHistoryMap,
+  getSpotifyAuth,
+  listManagedPlaylists,
+  updateManagedPlaylistSyncResult,
+  upsertPlaylistHistory,
+  type ManagedPlaylistRecord,
+} from '../db.js';
+import {
+  addTracksToSpotifyPlaylist,
+  createSpotifyPlaylist,
+  fetchPlaylistTrackIds,
+  removeTracksFromSpotifyPlaylist,
+  replaceSpotifyPlaylistTracks,
+} from '../spotify.js';
+import {
+  chunkTracksForOverflow,
+  evaluatePlaylistRule,
+  isReplaceModeRule,
+  overflowPlaylistName,
+  type PlaylistRule,
+} from './engine.js';
+
+export interface PlaylistSyncSummary {
+  playlistId: string;
+  name: string;
+  matchedCount: number;
+  addedCount: number;
+  removedCount: number;
+  spotifyPlaylistIds: string[];
+}
+
+export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSummary> {
+  if (!getSpotifyAuth()) {
+    throw new Error('Spotify is not connected.');
+  }
+
+  const record = getManagedPlaylistById(id);
+  if (!record) {
+    throw new Error('Managed playlist not found.');
+  }
+
+  const rule = JSON.parse(record.rule_json) as PlaylistRule;
+  const allTracks = getAllTracks();
+  const matchedTracks = evaluatePlaylistRule(rule, allTracks);
+  const chunks = chunkTracksForOverflow(matchedTracks);
+  const spotifyIds: string[] = JSON.parse(record.spotify_playlist_ids_json || '[]');
+  const replaceMode = isReplaceModeRule(rule);
+
+  let totalAdded = 0;
+  let totalRemoved = 0;
+
+  try {
+    // Ensure a Spotify playlist exists for each overflow chunk
+    for (let i = 0; i < chunks.length; i++) {
+      if (!spotifyIds[i]) {
+        const title = overflowPlaylistName(record.name, i);
+        const desc =
+          record.description ||
+          `Managed automatically by Spotilike (${record.category}).`;
+        const created = await createSpotifyPlaylist(title, desc, Boolean(record.public_playlist));
+        spotifyIds[i] = created.id;
+      }
+    }
+
+    if (replaceMode) {
+      // Sliding-window (Latest N) and Randomized playlists replace tracks directly
+      for (let i = 0; i < chunks.length; i++) {
+        const uris = chunks[i].map((t) => t.uri);
+        await replaceSpotifyPlaylistTracks(spotifyIds[i], uris);
+        totalAdded += uris.length;
+      }
+    } else {
+      // Additive mode with manual-removal respect + optional True Unlike Sync
+      const historyMap = getPlaylistHistoryMap(record.id);
+      const matchedIdSet = new Set(matchedTracks.map((t) => t.id));
+
+      for (let i = 0; i < chunks.length; i++) {
+        const remoteId = spotifyIds[i];
+        const remoteTrackIds = await fetchPlaylistTrackIds(remoteId);
+
+        // Detect manual removals: previously added by Spotilike, still liked, but gone from Spotify playlist
+        for (const [trackId, status] of historyMap.entries()) {
+          if (status === 'added' && matchedIdSet.has(trackId) && !remoteTrackIds.has(trackId)) {
+            upsertPlaylistHistory(record.id, trackId, 'removed_manually');
+            historyMap.set(trackId, 'removed_manually');
+          }
+        }
+
+        // Tracks to add: in this chunk, not already on Spotify, and not manually removed
+        const toAdd = chunks[i].filter(
+          (t) => !remoteTrackIds.has(t.id) && historyMap.get(t.id) !== 'removed_manually'
+        );
+
+        if (toAdd.length > 0) {
+          await addTracksToSpotifyPlaylist(
+            remoteId,
+            toAdd.map((t) => t.uri)
+          );
+          for (const t of toAdd) {
+            upsertPlaylistHistory(record.id, t.id, 'added');
+          }
+          totalAdded += toAdd.length;
+        }
+
+        // Optional True Unlike Sync: remove tracks currently on Spotify that are no longer in matched liked songs
+        if (record.unlike_sync === 1) {
+          const toRemoveUris: string[] = [];
+          for (const remoteTrackId of remoteTrackIds) {
+            if (!matchedIdSet.has(remoteTrackId)) {
+              toRemoveUris.push(`spotify:track:${remoteTrackId}`);
+            }
+          }
+          if (toRemoveUris.length > 0) {
+            await removeTracksFromSpotifyPlaylist(remoteId, toRemoveUris);
+            totalRemoved += toRemoveUris.length;
+          }
+        }
+      }
+    }
+
+    updateManagedPlaylistSyncResult(record.id, {
+      spotifyPlaylistIds: spotifyIds,
+      lastTrackCount: matchedTracks.length,
+      lastError: null,
+    });
+
+    return {
+      playlistId: record.id,
+      name: record.name,
+      matchedCount: matchedTracks.length,
+      addedCount: totalAdded,
+      removedCount: totalRemoved,
+      spotifyPlaylistIds: spotifyIds,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    updateManagedPlaylistSyncResult(record.id, {
+      spotifyPlaylistIds: spotifyIds,
+      lastTrackCount: record.last_track_count,
+      lastError: msg,
+    });
+    throw err;
+  }
+}
+
+export async function syncAllEnabledPlaylists(
+  cadenceFilter?: 'live' | 'daily' | 'weekly'
+): Promise<{ synced: number; failed: number }> {
+  if (!getSpotifyAuth()) return { synced: 0, failed: 0 };
+
+  const all: ManagedPlaylistRecord[] = listManagedPlaylists().filter((p) => p.enabled === 1);
+  const targets = cadenceFilter
+    ? all.filter((p) => p.refresh_cadence === cadenceFilter)
+    : all;
+
+  let synced = 0;
+  let failed = 0;
+
+  for (const pl of targets) {
+    try {
+      await syncManagedPlaylist(pl.id);
+      synced += 1;
+    } catch (err) {
+      failed += 1;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[playlists] failed syncing "${pl.name}": ${msg}`);
+    }
+  }
+
+  return { synced, failed };
+}

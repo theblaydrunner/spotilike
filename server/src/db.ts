@@ -62,6 +62,23 @@ export interface SyncLogRecord {
   message: string | null;
 }
 
+export interface ManagedPlaylistRecord {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  rule_json: string;
+  spotify_playlist_ids_json: string;
+  enabled: number;
+  unlike_sync: number;
+  public_playlist: number;
+  refresh_cadence: string;
+  last_synced_at: string | null;
+  last_track_count: number;
+  last_error: string | null;
+  created_at: string;
+}
+
 let dbInstance: DatabaseSync | null = null;
 
 export function getDb(customPath?: string): DatabaseSync {
@@ -154,6 +171,32 @@ export function initSchema(db: DatabaseSync): void {
       tracks_fetched INTEGER NOT NULL DEFAULT 0,
       tracks_added INTEGER NOT NULL DEFAULT 0,
       message TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS managed_playlists (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL,
+      rule_json TEXT NOT NULL,
+      spotify_playlist_ids_json TEXT NOT NULL DEFAULT '[]',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      unlike_sync INTEGER NOT NULL DEFAULT 0,
+      public_playlist INTEGER NOT NULL DEFAULT 0,
+      refresh_cadence TEXT NOT NULL DEFAULT 'live',
+      last_synced_at TEXT,
+      last_track_count INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS playlist_track_history (
+      playlist_id TEXT NOT NULL,
+      track_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (playlist_id, track_id),
+      FOREIGN KEY (playlist_id) REFERENCES managed_playlists(id) ON DELETE CASCADE
     );
   `);
 
@@ -449,4 +492,146 @@ export function getLibraryStats(db = getDb()): {
     newestAddedAt: row.newestAddedAt || null,
     oldestAddedAt: row.oldestAddedAt || null,
   };
+}
+
+export function getAllTracks(db = getDb()): TrackRecord[] {
+  return db
+    .prepare('SELECT * FROM tracks ORDER BY added_at DESC')
+    .all() as unknown as TrackRecord[];
+}
+
+export function listManagedPlaylists(db = getDb()): ManagedPlaylistRecord[] {
+  return db
+    .prepare('SELECT * FROM managed_playlists ORDER BY created_at DESC')
+    .all() as unknown as ManagedPlaylistRecord[];
+}
+
+export function getManagedPlaylistById(
+  id: string,
+  db = getDb()
+): ManagedPlaylistRecord | null {
+  const row = db
+    .prepare('SELECT * FROM managed_playlists WHERE id = ?')
+    .get(id) as ManagedPlaylistRecord | undefined;
+  return row || null;
+}
+
+export function createManagedPlaylist(
+  input: {
+    id: string;
+    name: string;
+    description?: string;
+    category: string;
+    ruleJson: string;
+    unlikeSync?: boolean;
+    publicPlaylist?: boolean;
+    refreshCadence?: string;
+  },
+  db = getDb()
+): ManagedPlaylistRecord {
+  db.prepare(
+    `INSERT INTO managed_playlists (
+      id, name, description, category, rule_json, unlike_sync, public_playlist, refresh_cadence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    input.id,
+    input.name,
+    input.description || '',
+    input.category,
+    input.ruleJson,
+    input.unlikeSync ? 1 : 0,
+    input.publicPlaylist ? 1 : 0,
+    input.refreshCadence || 'live'
+  );
+  return getManagedPlaylistById(input.id, db)!;
+}
+
+export function updateManagedPlaylist(
+  id: string,
+  patch: {
+    name?: string;
+    description?: string;
+    enabled?: boolean;
+    unlikeSync?: boolean;
+    publicPlaylist?: boolean;
+    refreshCadence?: string;
+  },
+  db = getDb()
+): ManagedPlaylistRecord | null {
+  const existing = getManagedPlaylistById(id, db);
+  if (!existing) return null;
+
+  db.prepare(
+    `UPDATE managed_playlists
+     SET name = ?,
+         description = ?,
+         enabled = ?,
+         unlike_sync = ?,
+         public_playlist = ?,
+         refresh_cadence = ?
+     WHERE id = ?`
+  ).run(
+    patch.name !== undefined ? patch.name : existing.name,
+    patch.description !== undefined ? patch.description : existing.description,
+    patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled,
+    patch.unlikeSync !== undefined ? (patch.unlikeSync ? 1 : 0) : existing.unlike_sync,
+    patch.publicPlaylist !== undefined ? (patch.publicPlaylist ? 1 : 0) : existing.public_playlist,
+    patch.refreshCadence !== undefined ? patch.refreshCadence : existing.refresh_cadence,
+    id
+  );
+  return getManagedPlaylistById(id, db);
+}
+
+export function updateManagedPlaylistSyncResult(
+  id: string,
+  result: {
+    spotifyPlaylistIds: string[];
+    lastTrackCount: number;
+    lastError: string | null;
+  },
+  db = getDb()
+): void {
+  db.prepare(
+    `UPDATE managed_playlists
+     SET spotify_playlist_ids_json = ?,
+         last_synced_at = datetime('now'),
+         last_track_count = ?,
+         last_error = ?
+     WHERE id = ?`
+  ).run(
+    JSON.stringify(result.spotifyPlaylistIds),
+    result.lastTrackCount,
+    result.lastError,
+    id
+  );
+}
+
+export function deleteManagedPlaylist(id: string, db = getDb()): boolean {
+  const res = db.prepare('DELETE FROM managed_playlists WHERE id = ?').run(id);
+  return Number(res.changes) > 0;
+}
+
+export function getPlaylistHistoryMap(
+  playlistId: string,
+  db = getDb()
+): Map<string, 'added' | 'removed_manually'> {
+  const rows = db
+    .prepare('SELECT track_id, status FROM playlist_track_history WHERE playlist_id = ?')
+    .all(playlistId) as Array<{ track_id: string; status: 'added' | 'removed_manually' }>;
+  const map = new Map<string, 'added' | 'removed_manually'>();
+  for (const r of rows) map.set(r.track_id, r.status);
+  return map;
+}
+
+export function upsertPlaylistHistory(
+  playlistId: string,
+  trackId: string,
+  status: 'added' | 'removed_manually',
+  db = getDb()
+): void {
+  db.prepare(
+    `INSERT INTO playlist_track_history (playlist_id, track_id, status, updated_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(playlist_id, track_id) DO UPDATE SET status = excluded.status, updated_at = datetime('now')`
+  ).run(playlistId, trackId, status);
 }

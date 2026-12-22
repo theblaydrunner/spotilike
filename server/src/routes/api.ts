@@ -1,16 +1,24 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { APP_VERSION } from '../config.js';
 import {
   clearSpotifyAuth,
+  createManagedPlaylist,
+  deleteManagedPlaylist,
   getAllSettings,
+  getAllTracks,
   getDb,
   getLibraryStats,
+  getManagedPlaylistById,
   getRecentSyncLogs,
   getSetting,
   getSpotifyAuth,
   getTrackById,
+  listManagedPlaylists,
   setSetting,
+  updateManagedPlaylist,
   updateTrackEnrichment,
+  type ManagedPlaylistRecord,
   type TrackRecord,
 } from '../db.js';
 import { testLastFmApiKey } from '../enrichment/lastfm.js';
@@ -27,12 +35,15 @@ import {
   runEnrichmentBatch,
 } from '../enrichment/pipeline.js';
 import { uniqueStrings } from '../enrichment/taxonomy.js';
+import { evaluatePlaylistRule, type PlaylistRule } from '../rules/engine.js';
+import { buildPresetCatalog } from '../rules/presets.js';
+import { syncAllEnabledPlaylists, syncManagedPlaylist } from '../rules/syncPlaylists.js';
 import {
-  buildAuthorizeUrl,
+  buildAuthorizeDetails,
   consumeOAuthState,
   exchangeCodeForTokens,
-  getRedirectUri,
   getSpotifyCredentials,
+  resolveRedirectInfo,
 } from '../spotify.js';
 import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
 import { getSyncIntervalMinutes, startSyncWorker } from '../worker.js';
@@ -67,6 +78,32 @@ function formatTrackRow(r: TrackRecord) {
   };
 }
 
+function formatManagedPlaylist(p: ManagedPlaylistRecord, allTracks?: TrackRecord[]) {
+  const rule = JSON.parse(p.rule_json) as PlaylistRule;
+  const spotifyPlaylistIds = JSON.parse(p.spotify_playlist_ids_json || '[]') as string[];
+  const liveMatchCount = allTracks ? evaluatePlaylistRule(rule, allTracks).length : p.last_track_count;
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    category: p.category,
+    rule,
+    spotifyPlaylistIds,
+    spotifyUrl: spotifyPlaylistIds[0]
+      ? `https://open.spotify.com/playlist/${spotifyPlaylistIds[0]}`
+      : null,
+    enabled: Boolean(p.enabled),
+    unlikeSync: Boolean(p.unlike_sync),
+    publicPlaylist: Boolean(p.public_playlist),
+    refreshCadence: p.refresh_cadence,
+    lastSyncedAt: p.last_synced_at,
+    lastTrackCount: p.last_track_count,
+    liveMatchCount,
+    lastError: p.last_error,
+    createdAt: p.created_at,
+  };
+}
+
 apiRouter.get('/health', (_req, res) => {
   res.json({ ok: true, name: 'spotilike', version: APP_VERSION });
 });
@@ -77,11 +114,14 @@ apiRouter.get('/status', (req, res) => {
   const stats = getLibraryStats();
   const setupCompleted = getSetting('setup_completed') === 'true';
   const enrichSettings = getEnrichmentSettings();
+  const redirectInfo = resolveRedirectInfo(req);
+  const managedPlaylistsCount = listManagedPlaylists().length;
 
   res.json({
     version: APP_VERSION,
     setupCompleted,
-    redirectUri: getRedirectUri(req),
+    redirectUri: redirectInfo.redirectUri,
+    isLanHttp: redirectInfo.isLanHttp,
     hasCredentials: Boolean(creds.clientId && creds.clientSecret),
     spotifyConnected: Boolean(auth),
     user: auth
@@ -102,6 +142,7 @@ apiRouter.get('/status', (req, res) => {
       hasLastfmKey: Boolean(enrichSettings.lastfmApiKey),
       aiProvider: enrichSettings.ai.provider,
     },
+    managedPlaylistsCount,
     stats,
     recentLogs: getRecentSyncLogs(10),
   });
@@ -111,11 +152,13 @@ apiRouter.get('/settings', (req, res) => {
   const all = getAllSettings();
   const creds = getSpotifyCredentials();
   const enrich = getEnrichmentSettings();
+  const redirectInfo = resolveRedirectInfo(req);
   res.json({
     spotifyClientId: creds.clientId,
     hasSpotifyClientSecret: Boolean(creds.clientSecret),
     publicUrl: all.public_url || '',
-    redirectUri: getRedirectUri(req),
+    redirectUri: redirectInfo.redirectUri,
+    isLanHttp: redirectInfo.isLanHttp,
     syncIntervalMinutes: getSyncIntervalMinutes(),
     setupCompleted: all.setup_completed === 'true',
     enrichmentAutoRun: enrich.autoRun,
@@ -164,7 +207,6 @@ apiRouter.put('/settings', (req, res) => {
     setSetting('setup_completed', body.setupCompleted ? 'true' : 'false');
   }
 
-  // Enrichment settings
   if (typeof body.enrichmentAutoRun === 'boolean') {
     setSetting('enrichment_auto_run', body.enrichmentAutoRun ? 'true' : 'false');
   }
@@ -194,12 +236,24 @@ apiRouter.put('/settings', (req, res) => {
     setSetting('ai_base_url', body.aiBaseUrl.trim().replace(/\/+$/, ''));
   }
 
-  res.json({ ok: true, redirectUri: getRedirectUri(req) });
+  const info = resolveRedirectInfo(req);
+  res.json({ ok: true, redirectUri: info.redirectUri, isLanHttp: info.isLanHttp });
+});
+
+// --- Spotify OAuth (Direct + LAN HTTP Assisted Paste-Back) ---
+
+apiRouter.get('/auth/authorize-url', (req, res) => {
+  try {
+    const details = buildAuthorizeDetails(req);
+    res.json(details);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to build auth URL' });
+  }
 });
 
 apiRouter.get('/auth/login', (req, res) => {
   try {
-    const url = buildAuthorizeUrl(req);
+    const { url } = buildAuthorizeDetails(req);
     res.redirect(url);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to start Spotify OAuth';
@@ -216,7 +270,8 @@ apiRouter.get('/auth/callback', async (req, res) => {
     res.redirect(`/setup?error=${encodeURIComponent(error)}`);
     return;
   }
-  if (!code || !consumeOAuthState(state)) {
+  const pending = consumeOAuthState(state);
+  if (!code || !pending) {
     res.redirect(
       `/setup?error=${encodeURIComponent('Invalid or expired OAuth state. Please try connecting again.')}`
     );
@@ -224,7 +279,7 @@ apiRouter.get('/auth/callback', async (req, res) => {
   }
 
   try {
-    await exchangeCodeForTokens(code, req);
+    await exchangeCodeForTokens(code, pending.redirectUri);
     const setupDone = getSetting('setup_completed') === 'true';
     res.redirect(setupDone ? '/settings?connected=1' : '/setup?connected=1');
   } catch (err) {
@@ -233,10 +288,53 @@ apiRouter.get('/auth/callback', async (req, res) => {
   }
 });
 
+apiRouter.post('/auth/complete-manual', async (req, res) => {
+  const raw = typeof req.body?.callbackUrl === 'string' ? req.body.callbackUrl.trim() : '';
+  if (!raw) {
+    res.status(400).json({ error: 'Please paste the full redirect URL from your browser address bar.' });
+    return;
+  }
+
+  let code = '';
+  let state = '';
+  let oauthError = '';
+  try {
+    const parsed = new URL(raw);
+    code = parsed.searchParams.get('code') || '';
+    state = parsed.searchParams.get('state') || '';
+    oauthError = parsed.searchParams.get('error') || '';
+  } catch {
+    res.status(400).json({ error: 'That does not look like a valid URL. Copy the entire URL from the address bar.' });
+    return;
+  }
+
+  if (oauthError) {
+    res.status(400).json({ error: `Spotify returned an error: ${oauthError}` });
+    return;
+  }
+
+  const pending = consumeOAuthState(state);
+  if (!code || !pending) {
+    res.status(400).json({
+      error: 'Invalid or expired OAuth state. Click "Open Spotify Login" again and paste the fresh redirect URL.',
+    });
+    return;
+  }
+
+  try {
+    await exchangeCodeForTokens(code, pending.redirectUri);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Spotify token exchange failed.' });
+  }
+});
+
 apiRouter.post('/auth/disconnect', (_req, res) => {
   clearSpotifyAuth();
   res.json({ ok: true });
 });
+
+// --- Sync & Enrichment ---
 
 apiRouter.post('/sync/trigger', (req, res) => {
   const mode = req.body?.mode === 'full' ? 'full' : 'incremental';
@@ -257,7 +355,6 @@ apiRouter.post('/sync/trigger', (req, res) => {
   res.status(202).json({ ok: true, mode, syncState: getLiveSyncState() });
 });
 
-// Enrichment control & provider testing
 apiRouter.post('/enrichment/trigger', (req, res) => {
   if (getEnrichmentProgress().running) {
     res.status(409).json({
@@ -308,6 +405,103 @@ apiRouter.post('/enrichment/test-ai', async (req, res) => {
   const result = await testAiProvider({ provider, apiKey, model, baseUrl });
   res.status(result.ok ? 200 : 400).json(result);
 });
+
+// --- Managed Playlists Hub (v0.3.0) ---
+
+apiRouter.get('/playlists', (_req, res) => {
+  const allTracks = getAllTracks();
+  const managed = listManagedPlaylists().map((p) => formatManagedPlaylist(p, allTracks));
+  const presets = buildPresetCatalog(allTracks);
+  res.json({ managed, presets });
+});
+
+apiRouter.post('/playlists', async (req, res) => {
+  const body = req.body as {
+    name?: string;
+    description?: string;
+    rule?: PlaylistRule;
+    unlikeSync?: boolean;
+    publicPlaylist?: boolean;
+    refreshCadence?: 'live' | 'daily' | 'weekly';
+    syncNow?: boolean;
+  };
+
+  if (!body.name?.trim() || !body.rule?.category) {
+    res.status(400).json({ error: 'Playlist name and rule are required.' });
+    return;
+  }
+
+  const created = createManagedPlaylist({
+    id: crypto.randomUUID(),
+    name: body.name.trim(),
+    description: body.description?.trim() || '',
+    category: body.rule.category,
+    ruleJson: JSON.stringify(body.rule),
+    unlikeSync: Boolean(body.unlikeSync),
+    publicPlaylist: Boolean(body.publicPlaylist),
+    refreshCadence: body.refreshCadence || (body.rule.category === 'randomized' ? body.rule.cadence || 'daily' : 'live'),
+  });
+
+  if (body.syncNow && getSpotifyAuth()) {
+    try {
+      await syncManagedPlaylist(created.id);
+    } catch (err) {
+      // Return created playlist with error stored in lastError
+      console.error(`[playlists] initial sync error for ${created.name}:`, err);
+    }
+  }
+
+  const refreshed = getManagedPlaylistById(created.id)!;
+  res.status(201).json({ ok: true, playlist: formatManagedPlaylist(refreshed, getAllTracks()) });
+});
+
+apiRouter.patch('/playlists/:id', (req, res) => {
+  const body = req.body as {
+    name?: string;
+    description?: string;
+    enabled?: boolean;
+    unlikeSync?: boolean;
+    publicPlaylist?: boolean;
+    refreshCadence?: string;
+  };
+
+  const updated = updateManagedPlaylist(req.params.id, body);
+  if (!updated) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  res.json({ ok: true, playlist: formatManagedPlaylist(updated, getAllTracks()) });
+});
+
+apiRouter.delete('/playlists/:id', (req, res) => {
+  const ok = deleteManagedPlaylist(req.params.id);
+  if (!ok) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+apiRouter.post('/playlists/:id/sync', async (req, res) => {
+  try {
+    const summary = await syncManagedPlaylist(req.params.id);
+    const updated = getManagedPlaylistById(req.params.id)!;
+    res.json({ ok: true, summary, playlist: formatManagedPlaylist(updated, getAllTracks()) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Playlist sync failed.' });
+  }
+});
+
+apiRouter.post('/playlists/sync-all', async (_req, res) => {
+  try {
+    const result = await syncAllEnabledPlaylists();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Sync all failed.' });
+  }
+});
+
+// --- Library Explorer ---
 
 apiRouter.get('/library', (req, res) => {
   const db = getDb();
@@ -414,12 +608,18 @@ apiRouter.put('/library/:id/tags', (req, res) => {
 
   const prevSources = JSON.parse(existing.enrichment_sources_json || '[]') as string[];
   updateTrackEnrichment(id, {
-    genres: Array.isArray(body.genres) ? uniqueStrings(body.genres, 10) : JSON.parse(existing.genres_json || '[]'),
+    genres: Array.isArray(body.genres)
+      ? uniqueStrings(body.genres, 10)
+      : JSON.parse(existing.genres_json || '[]'),
     subgenres: Array.isArray(body.subgenres)
       ? uniqueStrings(body.subgenres, 12)
       : JSON.parse(existing.subgenres_json || '[]'),
-    moods: Array.isArray(body.moods) ? uniqueStrings(body.moods, 6) : JSON.parse(existing.moods_json || '[]'),
-    vibes: Array.isArray(body.vibes) ? uniqueStrings(body.vibes, 10) : JSON.parse(existing.vibes_json || '[]'),
+    moods: Array.isArray(body.moods)
+      ? uniqueStrings(body.moods, 6)
+      : JSON.parse(existing.moods_json || '[]'),
+    vibes: Array.isArray(body.vibes)
+      ? uniqueStrings(body.vibes, 10)
+      : JSON.parse(existing.vibes_json || '[]'),
     nationality:
       body.nationality !== undefined
         ? body.nationality && body.nationality.trim()

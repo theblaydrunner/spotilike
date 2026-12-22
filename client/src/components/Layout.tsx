@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Library, RefreshCw, Settings, Sparkles, Wand2 } from 'lucide-react';
+import { LayoutDashboard, Library, ListMusic, RefreshCw, Settings, Sparkles, Wand2 } from 'lucide-react';
 import type { AppStatus } from '../lib/api';
 
 interface LayoutProps {
@@ -42,6 +42,10 @@ export function Layout({ status, onSyncNow }: LayoutProps) {
               <NavLink to="/" end className={navClass}>
                 <LayoutDashboard className="h-4 w-4" />
                 Dashboard
+              </NavLink>
+              <NavLink to="/playlists" className={navClass}>
+                <ListMusic className="h-4 w-4" />
+                Playlists
               </NavLink>
               <NavLink to="/library" className={navClass}>
                 <Library className="h-4 w-4" />
