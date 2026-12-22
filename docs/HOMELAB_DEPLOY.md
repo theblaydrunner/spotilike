@@ -4,12 +4,25 @@ Spotilike is packaged as a **single Docker container** (Node 24 + Express + Reac
 
 ---
 
-## 1. Quick Deploy
+## 1. Quick Deploy (Portainer Stack or Docker Compose)
 
+Copy this block into **Portainer → Stacks** or a local `docker-compose.yml`:
+
+```yaml
+services:
+  spotilike:
+    image: ghcr.io/theblaydrunner/spotilike:latest
+    container_name: spotilike
+    restart: unless-stopped
+    ports:
+      - "8788:3000"
+    volumes:
+      - ./data:/app/data
+```
+
+Then start it:
 ```bash
-git clone https://github.com/theblaydrunner/spotilike.git
-cd spotilike
-docker compose up -d --build
+docker compose up -d
 ```
 
 Verify the container is healthy:
@@ -23,10 +36,11 @@ docker compose logs -f spotilike
 ## 2. Updating to a New Release
 
 ```bash
-cd spotilike
-git pull origin main
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
+
+*(If building from source instead of GHCR, use `git pull && docker compose up -d --build`.)*
 
 Your SQLite database (`/app/data/spotilike.db`), Spotify tokens, cached metadata, and playlist rules are preserved across rebuilds because `./data` is mounted as a persistent volume.
 

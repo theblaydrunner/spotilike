@@ -30,15 +30,23 @@ Spotify's Liked Songs library quickly grows into thousands of tracks with no eas
 
 ---
 
-## Quickstart (Docker Compose)
+## Quickstart (Copy-Paste Docker Compose / Portainer)
 
-```bash
-git clone https://github.com/theblaydrunner/spotilike.git
-cd spotilike
-docker compose up -d --build
+No cloning required — copy this block into a `docker-compose.yml` file (or paste it straight into **Portainer → Stacks**):
+
+```yaml
+services:
+  spotilike:
+    image: ghcr.io/theblaydrunner/spotilike:latest
+    container_name: spotilike
+    restart: unless-stopped
+    ports:
+      - "8788:3000"
+    volumes:
+      - ./data:/app/data
 ```
 
-Then open **`http://127.0.0.1:3000`** (or your homelab reverse-proxy URL) and follow the **in-app Setup Wizard**.
+Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTTPS reverse-proxy domain) and follow the **in-app Setup Wizard**.
 
 > See [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) for creating your free Spotify Developer App and [docs/HOMELAB_DEPLOY.md](docs/HOMELAB_DEPLOY.md) for reverse-proxy / HTTPS homelab setups.
 
