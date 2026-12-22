@@ -1,0 +1,263 @@
+import crypto from 'node:crypto';
+import type { Request } from 'express';
+import { config } from './config.js';
+import { getSetting, getSpotifyAuth, saveSpotifyAuth } from './db.js';
+
+const SPOTIFY_ACCOUNTS_BASE = 'https://accounts.spotify.com';
+const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
+
+export const SPOTIFY_SCOPES = [
+  'user-library-read',
+  'user-read-email',
+  'user-read-private',
+  'playlist-read-private',
+  'playlist-read-collaborative',
+  'playlist-modify-private',
+  'playlist-modify-public',
+].join(' ');
+
+const pendingStates = new Map<string, number>();
+
+export function getSpotifyCredentials(): { clientId: string; clientSecret: string } {
+  const clientId = (getSetting('spotify_client_id') || config.envSpotifyClientId || '').trim();
+  const clientSecret = (
+    getSetting('spotify_client_secret') ||
+    config.envSpotifyClientSecret ||
+    ''
+  ).trim();
+  return { clientId, clientSecret };
+}
+
+export function resolveBaseUrl(req?: Request): string {
+  const configured = (getSetting('public_url') || config.publicUrl || '').trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (req) {
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol;
+    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host');
+    if (host) {
+      // Spotify requires 127.0.0.1 instead of localhost for loopback HTTP redirect URIs
+      const normalizedHost = host.replace(/^localhost(?=[:/]|$)/i, '127.0.0.1');
+      return `${proto}://${normalizedHost}`;
+    }
+  }
+  return `http://127.0.0.1:${config.port}`;
+}
+
+export function getRedirectUri(req?: Request): string {
+  return `${resolveBaseUrl(req)}/api/auth/callback`;
+}
+
+export function buildAuthorizeUrl(req?: Request): string {
+  const { clientId } = getSpotifyCredentials();
+  if (!clientId) {
+    throw new Error('Spotify Client ID is not configured yet.');
+  }
+
+  // Prune expired states (> 15 minutes)
+  const now = Date.now();
+  for (const [k, ts] of pendingStates.entries()) {
+    if (now - ts > 15 * 60 * 1000) pendingStates.delete(k);
+  }
+
+  const state = crypto.randomBytes(16).toString('hex');
+  pendingStates.set(state, now);
+
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    scope: SPOTIFY_SCOPES,
+    redirect_uri: getRedirectUri(req),
+    state,
+    show_dialog: 'true',
+  });
+
+  return `${SPOTIFY_ACCOUNTS_BASE}/authorize?${params.toString()}`;
+}
+
+export function consumeOAuthState(state: string): boolean {
+  if (!state || !pendingStates.has(state)) return false;
+  pendingStates.delete(state);
+  return true;
+}
+
+export async function exchangeCodeForTokens(code: string, req?: Request): Promise<void> {
+  const { clientId, clientSecret } = getSpotifyCredentials();
+  if (!clientId || !clientSecret) {
+    throw new Error('Spotify Client ID and Client Secret must be configured.');
+  }
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: getRedirectUri(req),
+  });
+
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const tokenRes = await fetch(`${SPOTIFY_ACCOUNTS_BASE}/api/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  if (!tokenRes.ok) {
+    const errText = await tokenRes.text();
+    throw new Error(`Spotify token exchange failed (${tokenRes.status}): ${errText}`);
+  }
+
+  const tokenData = (await tokenRes.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+    scope: string;
+  };
+
+  const meRes = await fetch(`${SPOTIFY_API_BASE}/me`, {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+  });
+  if (!meRes.ok) {
+    const errText = await meRes.text();
+    throw new Error(`Failed to fetch Spotify profile (${meRes.status}): ${errText}`);
+  }
+
+  const profile = (await meRes.json()) as {
+    id: string;
+    display_name?: string;
+    email?: string;
+    images?: Array<{ url: string }>;
+  };
+
+  saveSpotifyAuth({
+    user_id: profile.id,
+    display_name: profile.display_name || profile.id,
+    email: profile.email || '',
+    avatar_url: profile.images?.[0]?.url || '',
+    access_token: tokenData.access_token,
+    refresh_token: tokenData.refresh_token,
+    expires_at: Date.now() + tokenData.expires_in * 1000,
+    scope: tokenData.scope || SPOTIFY_SCOPES,
+  });
+}
+
+export async function getValidAccessToken(): Promise<string> {
+  const auth = getSpotifyAuth();
+  if (!auth) {
+    throw new Error('Spotify account is not connected.');
+  }
+
+  // Refresh 2 minutes before expiry
+  if (Date.now() < auth.expires_at - 120_000) {
+    return auth.access_token;
+  }
+
+  const { clientId, clientSecret } = getSpotifyCredentials();
+  if (!clientId || !clientSecret) {
+    throw new Error('Spotify credentials missing; cannot refresh token.');
+  }
+
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: auth.refresh_token,
+  });
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+  const res = await fetch(`${SPOTIFY_ACCOUNTS_BASE}/api/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to refresh Spotify token (${res.status}): ${errText}`);
+  }
+
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    scope?: string;
+  };
+
+  saveSpotifyAuth({
+    user_id: auth.user_id,
+    display_name: auth.display_name,
+    email: auth.email,
+    avatar_url: auth.avatar_url,
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || auth.refresh_token,
+    expires_at: Date.now() + data.expires_in * 1000,
+    scope: data.scope || auth.scope,
+  });
+
+  return data.access_token;
+}
+
+export async function spotifyFetch<T>(endpoint: string, init?: RequestInit, retries = 3): Promise<T> {
+  const token = await getValidAccessToken();
+  const url = endpoint.startsWith('http') ? endpoint : `${SPOTIFY_API_BASE}${endpoint}`;
+
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...(init?.headers || {}),
+    },
+  });
+
+  if (res.status === 429 && retries > 0) {
+    const retryAfterSec = Number(res.headers.get('Retry-After') || '2');
+    const waitMs = Math.min(Math.max(retryAfterSec, 1), 30) * 1000;
+    await new Promise((r) => setTimeout(r, waitMs));
+    return spotifyFetch<T>(endpoint, init, retries - 1);
+  }
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Spotify API ${res.status} on ${endpoint}: ${text}`);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export interface SpotifySavedTrackItem {
+  added_at: string;
+  track: {
+    id: string | null;
+    uri: string;
+    name: string;
+    duration_ms: number;
+    popularity?: number;
+    is_local?: boolean;
+    external_urls?: { spotify?: string };
+    artists: Array<{ id?: string; name: string }>;
+    album: {
+      name: string;
+      release_date?: string;
+      images?: Array<{ url: string }>;
+    };
+  } | null;
+}
+
+export interface SpotifySavedTracksPage {
+  href: string;
+  items: SpotifySavedTrackItem[];
+  limit: number;
+  next: string | null;
+  offset: number;
+  total: number;
+}
+
+export async function fetchLikedTracksPage(
+  limit = 50,
+  offset = 0
+): Promise<SpotifySavedTracksPage> {
+  return spotifyFetch<SpotifySavedTracksPage>(`/me/tracks?limit=${limit}&offset=${offset}`);
+}

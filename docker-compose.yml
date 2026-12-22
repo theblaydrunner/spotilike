@@ -1,0 +1,14 @@
+services:
+  spotilike:
+    build: .
+    container_name: spotilike
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=3000
+      - DATA_DIR=/app/data
+      # Uncomment if running behind an HTTPS reverse proxy:
+      # - PUBLIC_URL=https://spotilike.yourdomain.com
