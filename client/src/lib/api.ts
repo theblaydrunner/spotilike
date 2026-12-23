@@ -851,6 +851,42 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ kind, label }),
     }),
+  scanPlaylistDna: (payload: {
+    query: string;
+    sources?: { deezer: boolean; listenbrainz: boolean; spotify: boolean };
+    depth?: 'quick' | 'deep';
+    rotationOffset?: number;
+  }) =>
+    request<{ ok: boolean; report: PlaylistDnaReport }>('/api/dna/scan', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createPlaylistFromDna: (payload: {
+    name: string;
+    query: string;
+    mode: 'likes_only' | 'hybrid' | 'all_new';
+    limit: number;
+    libraryUris: string[];
+    newTracks: Array<{ title: string; artist: string; spotifyUri?: string }>;
+  }) =>
+    request<{
+      ok: boolean;
+      mode: string;
+      trackCount: number;
+      spotifyPlaylistId: string;
+      spotifyUrl: string;
+    }>('/api/dna/create-playlist', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  stageDnaToDiscover: (items: DnaNewDiscovery[], targetPlaylistId = '__draft__') =>
+    request<{ ok: boolean; stagedCount: number; targetPlaylistId: string }>(
+      '/api/dna/stage-to-discover',
+      {
+        method: 'POST',
+        body: JSON.stringify({ items, targetPlaylistId }),
+      }
+    ),
 };
 
 export interface CoverPalette {
@@ -971,6 +1007,69 @@ export interface SonicBrainGraph {
     hubNodes: number;
     edgeCount: number;
   };
+}
+
+export type DnaSource = 'deezer' | 'listenbrainz' | 'spotify';
+
+export interface ScannedPublicPlaylist {
+  id: string;
+  source: DnaSource;
+  name: string;
+  creator: string;
+  description: string;
+  trackCount: number;
+  imageUrl: string;
+  externalUrl: string;
+  overlapCount: number;
+  overlapPct: number;
+}
+
+export interface DnaLibraryMatch {
+  trackId: string;
+  uri: string;
+  name: string;
+  primaryArtist: string;
+  albumName: string;
+  albumImageUrl: string;
+  playCount: number;
+  addedAt: string;
+  externalUrl: string;
+  matchKind: 'exact_track' | 'artist_dna';
+  playlistHits: number;
+  matchedPlaylists: string[];
+}
+
+export interface DnaNewDiscovery {
+  fingerprint: string;
+  title: string;
+  artist: string;
+  album: string;
+  playlistHits: number;
+  sources: DnaSource[];
+  popularity: number;
+  bpm: number | null;
+  previewUrl: string | null;
+  coverUrl: string | null;
+  spotifyUri?: string;
+  matchedPlaylists: string[];
+}
+
+export interface PlaylistDnaReport {
+  query: string;
+  scannedPlaylists: ScannedPublicPlaylist[];
+  totalTracksAnalyzed: number;
+  libraryMatches: DnaLibraryMatch[];
+  newDiscoveries: DnaNewDiscovery[];
+  dnaSummary: {
+    avgBpm: number | null;
+    topArtists: Array<{ name: string; hits: number; inLibrary: boolean }>;
+    topGenres: string[];
+    topMoods: string[];
+    topDecades: string[];
+    suggestedRuleGroups: ComboRuleGroup[];
+  };
+  rotationOffset: number;
+  scannedAt: string;
 }
 
 export function formatDuration(ms: number): string {

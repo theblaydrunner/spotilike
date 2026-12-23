@@ -55,6 +55,7 @@ import {
   markDedupHistoryUndone,
   recordDedupHistory,
   removeDismissal,
+  replaceStagedSuggestions,
   restoreFullTrackRecord,
   setPlaylistOverride,
   setSetting,
@@ -95,9 +96,11 @@ import {
 import { buildPresetCatalog } from '../rules/presets.js';
 import {
   applyPrefixToAllManagedPlaylists,
+  formatSpotifyPlaylistTitle,
   syncAllEnabledPlaylists,
   syncManagedPlaylist,
 } from '../rules/syncPlaylists.js';
+import { runPublicPlaylistDnaScan } from '../playlistDna.js';
 import { getPlaylistCoverData, pushPlaylistCoverToSpotify } from '../coverArt.js';
 import { healTracks, scanLibraryHealth } from '../healer.js';
 import {
@@ -1408,6 +1411,201 @@ apiRouter.post('/auditor/history/:id/undo', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Failed to undo deduplication.',
+    });
+  }
+});
+
+apiRouter.post('/dna/scan', async (req, res) => {
+  const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+  const depth = req.body?.depth === 'deep' ? 'deep' : 'quick';
+  const rotationOffset = Math.max(0, Number(req.body?.rotationOffset || 0));
+  const sources = {
+    deezer: req.body?.sources?.deezer !== false,
+    listenbrainz: req.body?.sources?.listenbrainz !== false,
+    spotify: req.body?.sources?.spotify !== false,
+  };
+
+  if (!query) {
+    res.status(400).json({ error: 'query is required.' });
+    return;
+  }
+
+  try {
+    const report = await runPublicPlaylistDnaScan(query, getAllTracks(), {
+      sources,
+      depth,
+      rotationOffset,
+    });
+    res.json({ ok: true, report });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Playlist DNA scan failed.',
+    });
+  }
+});
+
+apiRouter.post('/dna/stage-to-discover', (req, res) => {
+  const targetPlaylistId =
+    typeof req.body?.targetPlaylistId === 'string' && req.body.targetPlaylistId.trim()
+      ? req.body.targetPlaylistId.trim()
+      : '__draft__';
+  const items = Array.isArray(req.body?.items)
+    ? (req.body.items as Array<{
+        fingerprint?: string;
+        title?: string;
+        artist?: string;
+        album?: string;
+        sources?: string[];
+        playlistHits?: number;
+        popularity?: number;
+        bpm?: number | null;
+        previewUrl?: string | null;
+        coverUrl?: string | null;
+      }>)
+    : [];
+
+  if (items.length === 0) {
+    res.status(400).json({ error: 'No discovery tracks provided.' });
+    return;
+  }
+
+  const records: StagedSuggestionRecord[] = items
+    .filter((i) => i.title && i.artist)
+    .slice(0, 60)
+    .map((i) => ({
+      id: crypto.randomUUID(),
+      target_playlist_id: targetPlaylistId,
+      title: String(i.title),
+      artist: String(i.artist),
+      album: String(i.album || ''),
+      canonical_fp:
+        String(i.fingerprint || `${String(i.title).toLowerCase()}::${String(i.artist).toLowerCase()}`),
+      sources_json: JSON.stringify(i.sources || ['deezer']),
+      score: Math.min(100, 55 + (i.playlistHits || 1) * 12),
+      popularity: Number(i.popularity || 50),
+      bpm: i.bpm ?? null,
+      preview_url: i.previewUrl ?? null,
+      cover_url: i.coverUrl ?? null,
+      isrc: null,
+      reason: `Crowd consensus (${i.playlistHits || 1} public playlists)`,
+      checked: 1,
+      spotify_uri: null,
+      spotify_album: null,
+      created_at: new Date().toISOString(),
+    }));
+
+  replaceStagedSuggestions(targetPlaylistId, records);
+  res.json({ ok: true, stagedCount: records.length, targetPlaylistId });
+});
+
+apiRouter.post('/dna/create-playlist', async (req, res) => {
+  if (!getSpotifyAuth()) {
+    res.status(400).json({ error: 'Connect Spotify first to create playlists.' });
+    return;
+  }
+
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const query = typeof req.body?.query === 'string' ? req.body.query.trim() : name;
+  const mode: 'likes_only' | 'hybrid' | 'all_new' =
+    req.body?.mode === 'all_new'
+      ? 'all_new'
+      : req.body?.mode === 'hybrid'
+      ? 'hybrid'
+      : 'likes_only';
+  const limit = Math.min(100, Math.max(10, Number(req.body?.limit || 40)));
+  const libraryUris = Array.isArray(req.body?.libraryUris)
+    ? req.body.libraryUris.map(String).filter(Boolean)
+    : [];
+  const newTracks = Array.isArray(req.body?.newTracks)
+    ? (req.body.newTracks as Array<{ title: string; artist: string; spotifyUri?: string }>)
+    : [];
+
+  if (!name) {
+    res.status(400).json({ error: 'Playlist name is required.' });
+    return;
+  }
+
+  try {
+    const finalUris: string[] = [];
+    const seen = new Set<string>();
+    const pushUri = (uri?: string | null) => {
+      if (!uri || seen.has(uri)) return;
+      seen.add(uri);
+      finalUris.push(uri);
+    };
+
+    const resolveNewBatch = async (
+      candidates: Array<{ title: string; artist: string; spotifyUri?: string }>,
+      targetCount: number
+    ) => {
+      const resolved: string[] = [];
+      for (const c of candidates) {
+        if (resolved.length >= targetCount) break;
+        if (c.spotifyUri) {
+          resolved.push(c.spotifyUri);
+          continue;
+        }
+        try {
+          const hit = await resolveTrackToSpotify(c.title, c.artist, {
+            preferCanonicalAlbum: true,
+          });
+          if (hit?.uri) resolved.push(hit.uri);
+        } catch {
+          // skip unresolved track
+        }
+      }
+      return resolved;
+    };
+
+    if (mode === 'likes_only') {
+      for (const u of libraryUris.slice(0, limit)) pushUri(u);
+    } else if (mode === 'all_new') {
+      const resolved = await resolveNewBatch(newTracks, limit);
+      for (const u of resolved) pushUri(u);
+    } else {
+      // Hybrid: 50/50 interleaved blend of matched Liked Songs + resolved new crowd favorites
+      const half = Math.ceil(limit / 2);
+      const ownedSlice = libraryUris.slice(0, half);
+      const neededNew = Math.max(1, limit - ownedSlice.length);
+      const resolvedNew = await resolveNewBatch(newTracks, neededNew);
+      const maxLen = Math.max(ownedSlice.length, resolvedNew.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (ownedSlice[i]) pushUri(ownedSlice[i]);
+        if (resolvedNew[i]) pushUri(resolvedNew[i]);
+      }
+    }
+
+    if (finalUris.length === 0) {
+      res.status(400).json({ error: 'No playable Spotify tracks could be matched for this mode.' });
+      return;
+    }
+
+    const prefix = getSetting('playlist_name_prefix') || '';
+    const spotifyTitle = formatSpotifyPlaylistTitle(name, 0, prefix);
+    const modeLabel =
+      mode === 'all_new'
+        ? '100% New Crowd Discoveries'
+        : mode === 'hybrid'
+        ? 'Hybrid (Your Likes + Crowd Favorites)'
+        : 'Your Liked Songs Matched via Public Playlist DNA';
+
+    const created = await createSpotifyPlaylist(
+      spotifyTitle,
+      `Curated by Spotilike Playlist DNA for "${query}" (${modeLabel}).`,
+      false
+    );
+    await addTracksToSpotifyPlaylist(created.id, finalUris.slice(0, limit));
+
+    res.status(201).json({
+      ok: true,
+      mode,
+      trackCount: Math.min(finalUris.length, limit),
+      spotifyPlaylistId: created.id,
+      spotifyUrl: `https://open.spotify.com/playlist/${created.id}`,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to create playlist from DNA.',
     });
   }
 });

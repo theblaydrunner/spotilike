@@ -664,3 +664,92 @@ export async function searchPlayableSpotifyTracks(
   }>(`/search?q=${encodeURIComponent(q)}&type=track&limit=10&market=from_token`);
   return (res.tracks?.items || []).filter((t) => t && t.is_playable !== false);
 }
+
+export async function searchPublicSpotifyPlaylists(
+  query: string,
+  limit = 8,
+  offset = 0
+): Promise<SpotifyUserPlaylistSummary[]> {
+  const safeLimit = Math.min(10, Math.max(1, limit));
+  const res = await spotifyFetch<{
+    playlists?: {
+      items?: Array<{
+        id: string;
+        name: string;
+        description?: string;
+        owner?: { display_name?: string };
+        tracks?: { total?: number };
+        images?: Array<{ url: string }>;
+        external_urls?: { spotify?: string };
+      } | null>;
+    };
+  }>(`/search?q=${encodeURIComponent(query)}&type=playlist&limit=${safeLimit}&offset=${Math.max(0, offset)}`);
+
+  return (res.playlists?.items || [])
+    .filter((item): item is NonNullable<typeof item> => Boolean(item && item.id))
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      description: item.description || '',
+      ownerName: item.owner?.display_name || 'Spotify',
+      trackCount: item.tracks?.total || 0,
+      imageUrl: item.images?.[0]?.url || '',
+      externalUrl: item.external_urls?.spotify || `https://open.spotify.com/playlist/${item.id}`,
+    }));
+}
+
+export async function fetchSpotifyPlaylistTracksLite(
+  playlistId: string,
+  limit = 60
+): Promise<
+  Array<{
+    id: string;
+    uri: string;
+    title: string;
+    artist: string;
+    album: string;
+    popularity: number;
+    coverUrl: string | null;
+  }>
+> {
+  const safeLimit = Math.min(100, Math.max(10, limit));
+  const res = await spotifyFetch<{
+    items?: Array<{
+      track?: {
+        id?: string | null;
+        uri?: string;
+        name?: string;
+        popularity?: number;
+        artists?: Array<{ name: string }>;
+        album?: { name?: string; images?: Array<{ url: string }> };
+      } | null;
+    }>;
+  }>(
+    `/playlists/${encodeURIComponent(playlistId)}/tracks?limit=${safeLimit}&fields=items(track(id,uri,name,popularity,artists(name),album(name,images)))`
+  );
+
+  const out: Array<{
+    id: string;
+    uri: string;
+    title: string;
+    artist: string;
+    album: string;
+    popularity: number;
+    coverUrl: string | null;
+  }> = [];
+
+  for (const item of res.items || []) {
+    const t = item.track;
+    if (!t || !t.id || !t.name) continue;
+    out.push({
+      id: t.id,
+      uri: t.uri || `spotify:track:${t.id}`,
+      title: t.name,
+      artist: t.artists?.[0]?.name || '',
+      album: t.album?.name || '',
+      popularity: t.popularity || 0,
+      coverUrl: t.album?.images?.[0]?.url || null,
+    });
+  }
+  return out;
+}

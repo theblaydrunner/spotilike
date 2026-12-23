@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-23
+
+### Added
+- **Crowd-Wisdom Playlist DNA Engine (`/playlists` → Playlist DNA):**
+  - Live multi-source public playlist harvester scanning **Deezer Editorial & Public Playlists** (with BPM & 30s audio previews), **ListenBrainz Community JSPF Playlists**, and **Spotify Public Playlists** for any vibe, time, place, or scenario.
+  - **Consensus Scoring & Artist DNA:** Ranks your own Liked Songs by how many independent human-curated playlists agree they fit the theme, surfaces unowned **New Crowd Favorites** with inline 30s previews & 1-click Like, and shows **Library Overlap %** for every scanned public playlist.
+  - **3 Creation Modes + Manual Rotation:** Build Spotify playlists as **Filter My Likes Only**, **Hybrid (My Likes + New Crowd Favorites)**, or **All New Songs (100% Discovery)** — plus **Rotate Fresh Batch**, **Save Live DNA Rule**, and **Send New Songs to Discover Staging**.
+  - **1-Click "Scan DNA"** button added directly to all 42 Curated Preset cards.
+- **Tests:** Added Playlist DNA consensus & synthesis unit tests (`32` passing tests total).
+
 ## [1.8.0] - 2026-12-23
 
 ### Added

@@ -212,3 +212,13 @@ This document tracks the full scope of works, version splits, and deliverables f
 - [x] **Prompt-to-Playlist AI Studio:** Natural-language prompt box + example chips to generate custom live rules from your library
 - [x] **Clean Naming & Global Search:** Removed redundant `"Likes"` suffixes from all preset names; search filters across all 150+ presets
 - [x] Docs, unit tests, build verification, GitHub release `v1.8.0`
+
+---
+
+## `v1.9.0` — Crowd-Wisdom Playlist DNA Engine ✅
+**Goal:** Mine real human-curated & editorial public playlists across Deezer, ListenBrainz, and Spotify to score your Liked Songs by consensus, surface unowned crowd favorites, and build Likes-Only, Hybrid, or 100% All-New playlists.
+
+- [x] **Multi-Source Public Playlist Harvester:** Queries Deezer Editorial/Public, ListenBrainz JSPF Community, and Spotify Public playlists with Quick/Deep depth & **Rotate Fresh Batch**
+- [x] **3-Mode Playlist Creator:** *Filter My Likes Only*, *Hybrid (My Likes + New)*, and *All New Songs (Discovery)* with Canonical Studio Album resolution
+- [x] **Discover Integration & Live DNA Rules:** Send crowd favorites straight to `/discover` staging or save learned Artist/Genre DNA as a live-syncing rule
+- [x] Docs, unit tests, build verification, GitHub release `v1.9.0`

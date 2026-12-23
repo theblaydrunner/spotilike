@@ -6,6 +6,7 @@ import {
   Calendar,
   Clock,
   Coffee,
+  Dna,
   ExternalLink,
   Flame,
   Folder,
@@ -38,15 +39,17 @@ import {
   type PresetSection,
 } from '../lib/api';
 import { CoverDesignerModal } from '../components/CoverDesignerModal';
+import { PlaylistDnaPanel } from '../components/PlaylistDnaPanel';
 
 interface PlaylistsProps {
   status: AppStatus | null;
   refreshStatus: () => Promise<void>;
 }
 
-type HubTabId = PresetSection | 'ai_suggested';
+type HubTabId = PresetSection | 'ai_suggested' | 'dna';
 
 const CURATED_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
+  { id: 'dna', label: 'Playlist DNA (Public)', icon: Dna },
   { id: 'routines', label: 'Routines & Times', icon: Coffee },
   { id: 'places', label: 'Places & Destinations', icon: MapPin },
   { id: 'scenarios', label: 'Activities & Scenarios', icon: Flame },
@@ -77,6 +80,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiPromptResult, setAiPromptResult] = useState<AiPlaylistConcept | null>(null);
   const [loadingAiPrompt, setLoadingAiPrompt] = useState(false);
+  const [dnaInitialQuery, setDnaInitialQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -623,8 +627,17 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           </div>
         </div>
 
-        {/* Preset Cards or AI Prompt Studio Tab */}
-        {activeTab === 'ai_suggested' && !search.trim() ? (
+        {/* Preset Cards, Playlist DNA, or AI Prompt Studio Tab */}
+        {activeTab === 'dna' && !search.trim() ? (
+          <PlaylistDnaPanel
+            status={status}
+            initialQuery={dnaInitialQuery}
+            onLiveRuleCreated={async () => {
+              await loadData();
+              await refreshStatus();
+            }}
+          />
+        ) : activeTab === 'ai_suggested' && !search.trim() ? (
           <div className="space-y-4">
             {/* Custom AI Prompt Box */}
             <form
@@ -801,19 +814,36 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   <p className="mt-1 text-xs text-slate-400">{preset.description}</p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between">
+                <div className="mt-4 flex items-center justify-between gap-2">
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
                     {preset.cadence} sync
                   </span>
-                  <button
-                    type="button"
-                    disabled={busyId === preset.key}
-                    onClick={() => handleCreatePreset(preset)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {busyId === preset.key ? 'Creating...' : 'Create'}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {['routines', 'places', 'scenarios', 'vibes'].includes(preset.section) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDnaInitialQuery(preset.name);
+                          setSearch('');
+                          setActiveTab('dna');
+                        }}
+                        title="Scan live public playlists (Deezer, ListenBrainz, Spotify) for this vibe"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 cursor-pointer"
+                      >
+                        <Dna className="h-3 w-3" />
+                        Scan DNA
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === preset.key}
+                      onClick={() => handleCreatePreset(preset)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {busyId === preset.key ? 'Creating...' : 'Create'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
