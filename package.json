@@ -1,6 +1,6 @@
 {
   "name": "spotilike",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Self-hosted, live-syncing Spotify Liked Songs Manager",
   "scripts": {

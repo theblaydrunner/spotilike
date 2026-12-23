@@ -2,6 +2,7 @@ import type { TrackRecord } from '../db.js';
 import { CORE_GENRES, CORE_MOODS, COUNTRY_TO_NATIONALITY } from '../enrichment/taxonomy.js';
 import {
   evaluatePlaylistRule,
+  evaluatePlaylistWithCuration,
   getSeasonForMonth,
   type ComboRuleGroup,
   type PlaylistCategory,
@@ -10,6 +11,7 @@ import {
 import type { PlaylistCurationFilters } from './filters.js';
 
 export type PresetSection =
+  | 'yolo'
   | 'routines'
   | 'places'
   | 'scenarios'
@@ -23,6 +25,12 @@ export type PresetSection =
   | 'latest'
   | 'randomized'
   | 'misc';
+
+export interface CuratedTuningOptions {
+  maxTracks?: number | null;
+  maxTracksPerArtist?: number | null;
+  minPopularity?: number | null;
+}
 
 export interface PlaylistPreset {
   key: string;
@@ -62,8 +70,26 @@ function orGroups(
   return { category: 'combination', groups };
 }
 
-export function buildPresetCatalog(allTracks: TrackRecord[], now = new Date()): PlaylistPreset[] {
+const CURATED_SECTIONS = new Set<PresetSection>([
+  'yolo',
+  'routines',
+  'places',
+  'scenarios',
+  'vibes',
+]);
+
+export function buildPresetCatalog(
+  allTracks: TrackRecord[],
+  now = new Date(),
+  tuning?: CuratedTuningOptions
+): PlaylistPreset[] {
   const presets: PlaylistPreset[] = [];
+  const defaultCap = tuning?.maxTracks === undefined ? 60 : tuning.maxTracks;
+  const defaultArtistCap =
+    tuning?.maxTracksPerArtist === undefined ? 3 : tuning.maxTracksPerArtist;
+  const defaultPopFloor =
+    tuning?.minPopularity === undefined ? 20 : tuning.minPopularity;
+
   const add = (
     key: string,
     section: PresetSection,
@@ -73,7 +99,30 @@ export function buildPresetCatalog(allTracks: TrackRecord[], now = new Date()): 
     cadence: 'live' | 'daily' | 'weekly' | 'dayparting' = 'live',
     filters?: PlaylistCurationFilters
   ) => {
-    const matchCount = evaluatePlaylistRule(rule, allTracks, now).length;
+    const isCurated = CURATED_SECTIONS.has(section);
+    const mergedFilters: PlaylistCurationFilters | undefined = isCurated
+      ? {
+          dedupAlternateVersions: true,
+          ...filters,
+          maxTracks:
+            filters?.maxTracks !== undefined ? filters.maxTracks : defaultCap,
+          maxTracksPerArtist:
+            filters?.maxTracksPerArtist !== undefined
+              ? filters.maxTracksPerArtist
+              : defaultArtistCap,
+          minPopularity:
+            filters?.minPopularity !== undefined
+              ? filters.minPopularity
+              : section === 'yolo' && key === 'yolo:underground'
+              ? 0
+              : defaultPopFloor,
+        }
+      : filters;
+
+    const matchCount = mergedFilters
+      ? evaluatePlaylistWithCuration(rule, allTracks, { filters: mergedFilters, now }).tracks.length
+      : evaluatePlaylistRule(rule, allTracks, now).length;
+
     presets.push({
       key,
       section,
@@ -81,11 +130,283 @@ export function buildPresetCatalog(allTracks: TrackRecord[], now = new Date()): 
       description,
       category: rule.category,
       rule,
-      filters,
+      filters: mergedFilters,
       cadence,
       matchCount,
     });
   };
+
+  // =========================================================================
+  // 0. YOLO & CONCEPTUAL (Wild, Hyper-Specific & Fun)
+  // =========================================================================
+  add(
+    'yolo:money',
+    'yolo',
+    '$$$',
+    'Songs about money, cash, gold, diamonds, riches, and getting paid',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(money|cash|dollar|dollars|rich|million|billion|gold|diamond|diamonds|bank|paid|wealth|gucci|luxury|bling|bread|bands|racks|fortune|coin|coins|price|expensive|ceo|boss)\\b|\\$',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'popularity_desc' }
+  );
+  add(
+    'yolo:100mph',
+    'yolo',
+    '100 MPH',
+    'Fast cars, highways, racing, midnight drives, and pure adrenaline titles',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(drive|driving|car|cars|fast|speed|highway|freeway|race|racing|ride|riding|turbo|nitro|wheels|road|drift|gas|engine|motor|ferrari|porsche|cadillac|mustang|lambo|benz)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'energy_ramp' }
+  );
+  add(
+    'yolo:heartbreak_hotel',
+    'yolo',
+    'Heartbreak Hotel',
+    'Breakups, tears, goodbyes, and emotional damage straight from the title',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(heartbreak|broken|cry|crying|tears|goodbye|alone|lonely|miss you|hurt|pain|sorry|leave|leaving|gone|ghost|ex|cryin|bleed|scar|scars)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'interleave_artists' }
+  );
+  add(
+    'yolo:color_theory',
+    'yolo',
+    'Color Theory',
+    'Every track in your library that names a color in the title',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(black|white|red|blue|gold|golden|silver|purple|green|pink|yellow|orange|violet|crimson|scarlet|indigo|neon|grey|gray|emerald|amber|cyan)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'interleave_artists' }
+  );
+  add(
+    'yolo:after_midnight',
+    'yolo',
+    'After Midnight',
+    'Songs mentioning midnight, the moon, stars, shadows, dreams, or 3AM',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(night|nights|midnight|moon|moonlight|star|stars|starlight|dark|darkness|shadow|shadows|dream|dreams|dreaming|sleep|insomnia|3am|2am|after hours|twilight|eclipse)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'energy_bell' }
+  );
+  add(
+    'yolo:fire_and_fury',
+    'yolo',
+    'Fire & Fury',
+    'Flames, storms, thunder, blood, war, and chaos in the title',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(fire|flame|flames|burn|burning|hell|devil|demon|war|blood|rage|fury|riot|storm|thunder|lightning|ashes|inferno|wrath|chaos|destroy|savage)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'energy_ramp' }
+  );
+  add(
+    'yolo:world_tour',
+    'yolo',
+    'World Tour',
+    'Songs naming cities, countries, states, and iconic destinations',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '\\b(tokyo|paris|london|new york|california|miami|vegas|hollywood|rome|berlin|seoul|sydney|melbourne|chicago|atlanta|brooklyn|texas|africa|america|mexico|ibiza|havana|venice|kyoto|amsterdam|heaven)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'interleave_artists' }
+  );
+  add(
+    'yolo:numbers_game',
+    'yolo',
+    'Numbers Game',
+    'Tracks featuring digits or number words in the title (1999, 24K, Seven, 99...)',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value:
+                '(^|\\s)(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|thousand|million)(\\s|$)',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'interleave_artists' }
+  );
+  add(
+    'yolo:one_word_wonders',
+    'yolo',
+    'One-Word Wonders',
+    'Iconic, punchy tracks whose entire title is a single word',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [{ field: 'title_regex', value: "^[A-Za-z0-9'!-]+$" }],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'popularity_desc' }
+  );
+  add(
+    'yolo:question_marks',
+    'yolo',
+    'Question Marks',
+    'Every song in your library asking a question in the title',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            {
+              field: 'title_regex',
+              value: '\\?|^\\s*(why|who|what|where|how|do you|can you|are you|will you|did you)\\b',
+            },
+          ],
+        },
+      ],
+    },
+    'live',
+    { sortMode: 'interleave_artists' }
+  );
+  add(
+    'yolo:six_minute_epics',
+    'yolo',
+    'The 6-Minute Epics',
+    'Long-form masterpieces over 6 minutes — zero radio edits, pure journey',
+    {
+      category: 'combination',
+      groups: [{ conditions: [{ field: 'min_duration_sec', value: '360' }] }],
+    },
+    'live',
+    { sortMode: 'popularity_desc' }
+  );
+  add(
+    'yolo:under_230_bangers',
+    'yolo',
+    'Under 2:30 Bangers',
+    'Short, punchy 1:30–2:30 adrenaline hits with zero wasted seconds',
+    {
+      category: 'combination',
+      groups: [
+        {
+          conditions: [
+            { field: 'min_duration_sec', value: '90' },
+            { field: 'max_duration_sec', value: '150' },
+          ],
+        },
+      ],
+    },
+    'live',
+    { excludeSkits: true, sortMode: 'energy_ramp' }
+  );
+  add(
+    'yolo:underground',
+    'yolo',
+    'Deep Underground Vault',
+    'Your most obscure hidden gems (Spotify popularity ≤ 35) that nobody else knows',
+    {
+      category: 'combination',
+      groups: [{ conditions: [{ field: 'max_popularity', value: '35' }] }],
+    },
+    'live',
+    { minPopularity: 0, sortMode: 'smart_shuffle' }
+  );
+  add(
+    'yolo:mainstream_anthems',
+    'yolo',
+    'Certified Mainstream Anthems',
+    'Undeniable heavy-hitter classics & chart toppers (Spotify popularity ≥ 75)',
+    {
+      category: 'combination',
+      groups: [{ conditions: [{ field: 'min_popularity', value: '75' }] }],
+    },
+    'live',
+    { minPopularity: 75, sortMode: 'popularity_desc' }
+  );
 
   // =========================================================================
   // 1. ROUTINES & TIMES (Daily Rituals)

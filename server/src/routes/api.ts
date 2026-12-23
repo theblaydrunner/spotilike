@@ -587,10 +587,20 @@ apiRouter.post('/enrichment/test-ai', async (req, res) => {
 
 // --- Managed Playlists Hub & Rule Builder (v0.3.0 - v0.4.0) ---
 
-apiRouter.get('/playlists', (_req, res) => {
+apiRouter.get('/playlists', (req, res) => {
   const allTracks = getAllTracks();
   const managed = listManagedPlaylists().map((p) => formatManagedPlaylist(p, allTracks));
-  const presets = buildPresetCatalog(allTracks);
+  const parseOptInt = (v: unknown): number | null | undefined => {
+    if (v === undefined || v === '') return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    return n <= 0 ? null : Math.floor(n);
+  };
+  const presets = buildPresetCatalog(allTracks, new Date(), {
+    maxTracks: parseOptInt(req.query.maxTracks),
+    maxTracksPerArtist: parseOptInt(req.query.maxPerArtist),
+    minPopularity: parseOptInt(req.query.minPopularity),
+  });
   res.json({ managed, presets });
 });
 

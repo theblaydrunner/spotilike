@@ -21,6 +21,8 @@ export interface PlaylistCurationFilters {
   excludeRemix?: boolean;
   excludeSkits?: boolean;
   maxTracksPerArtist?: number | null;
+  minPopularity?: number | null;
+  maxTracks?: number | null;
   sortMode?: PlaylistSortMode;
   // Smart Discovery Auto-Infusion settings (v1.9.1)
   autoInfuseEnabled?: boolean;
@@ -362,6 +364,12 @@ export function applyCurationFilters(
     current.sort((a, b) => (a.play_count || 0) - (b.play_count || 0));
   }
 
+  // 3b. Optional mainstream / popularity floor
+  if (filters.minPopularity && filters.minPopularity > 0) {
+    const floor = Math.floor(filters.minPopularity);
+    current = current.filter((t) => (t.popularity || 0) >= floor);
+  }
+
   // 4. Max tracks per artist cap
   if (filters.maxTracksPerArtist && filters.maxTracksPerArtist > 0) {
     const cap = Math.floor(filters.maxTracksPerArtist);
@@ -389,6 +397,11 @@ export function applyCurationFilters(
     current = sequenceEnergyCurve(current, 'ramp');
   } else if (sortMode === 'energy_bell') {
     current = sequenceEnergyCurve(current, 'bell');
+  }
+
+  // 6. Optional total playlist size cap (keeps curated playlists tight & intentional)
+  if (filters.maxTracks && filters.maxTracks > 0 && current.length > filters.maxTracks) {
+    current = current.slice(0, Math.floor(filters.maxTracks));
   }
 
   return {

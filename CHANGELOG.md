@@ -3,6 +3,18 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-23
+
+### Added
+- **YOLO & Conceptual Section — 14 Wild Hyper-Specific Presets (`/playlists` → YOLO & Conceptual):**
+  - **`$$$`** (money, cash, gold, diamonds & getting paid), **`100 MPH`** (fast cars, highways & racing), **`Heartbreak Hotel`**, **`Color Theory`** (colors in the title), **`After Midnight`**, **`Fire & Fury`**, **`World Tour`** (cities & places), **`Numbers Game`**, **`One-Word Wonders`**, **`Question Marks`**, **`The 6-Minute Epics`** (`≥ 6m`), **`Under 2:30 Bangers`** (`1:30–2:30`), **`Deep Underground Vault`** (`popularity ≤ 35`), and **`Certified Mainstream Anthems`** (`popularity ≥ 75`).
+- **Discover-Style Curated Tuning Sliders (`/playlists`):** Live **Playlist Size Cap** (`25–150` or Unlimited, default `60`), **Max Per Artist** (`1–6` or No Cap, default `3`), and **Mainstream Floor** (`0–75`, default `20`) sliders that tighten curated playlists immediately and apply directly on **Create**.
+- **Rule Engine Expansions:** Added `title_regex`, `min_duration_sec`, `max_duration_sec`, `min_popularity`, `max_popularity`, and `maxTracks` cap filters.
+- **Smart Discovery Infusion & Auto-Infuse:** Added **Infuse** modal on every Active Managed Playlist card to inject `+5/+10/+15/+25` crowd-favorite tracks now or automatically every `25/50/100` new Liked Songs.
+
+### Fixed
+- Migrated Spotify playlist read/add/remove/replace operations to Spotify's 2026 `/v1/playlists/{id}/items` endpoint, expanded Playlist DNA multi-query harvesting (`20–36` playlists), blocked unofficial covers/remixes, and tightened multi-artist owned-track deduplication.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added

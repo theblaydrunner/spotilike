@@ -222,3 +222,13 @@ This document tracks the full scope of works, version splits, and deliverables f
 - [x] **3-Mode Playlist Creator:** *Filter My Likes Only*, *Hybrid (My Likes + New)*, and *All New Songs (Discovery)* with Canonical Studio Album resolution
 - [x] **Discover Integration & Live DNA Rules:** Send crowd favorites straight to `/discover` staging or save learned Artist/Genre DNA as a live-syncing rule
 - [x] Docs, unit tests, build verification, GitHub release `v1.9.0`
+
+---
+
+## `v2.0.0` — YOLO Conceptual Presets, Curated Tuning Sliders & Growth-Triggered Auto-Infuse ✅
+**Goal:** Deliver playful conceptual playlists, tight intentional playlist sizing with live Discover-style sliders, and automatic growth-triggered discovery infusion.
+
+- [x] **14 YOLO & Conceptual Presets:** `$$$`, `100 MPH`, `Heartbreak Hotel`, `Color Theory`, `After Midnight`, `Fire & Fury`, `World Tour`, `Numbers Game`, `One-Word Wonders`, `Question Marks`, `The 6-Minute Epics`, `Under 2:30 Bangers`, `Deep Underground Vault`, `Certified Mainstream Anthems`
+- [x] **Curated Tuning Sliders:** Live *Playlist Size Cap*, *Max Per Artist*, and *Mainstream Floor* sliders right in `/playlists`
+- [x] **Smart Discovery Infusion & Auto-Infuse:** Manual `+5/+10/+15/+25` infusion + growth-triggered Auto-Infuse every `25/50/100` new Liked Songs
+- [x] Spotify 2026 `/playlists/{id}/items` migration, cover blocker, unit tests, GitHub release `v2.0.0`

@@ -31,7 +31,12 @@ export type ComboConditionField =
   | 'liked_year'
   | 'vibe'
   | 'min_plays'
-  | 'max_plays';
+  | 'max_plays'
+  | 'title_regex'
+  | 'min_duration_sec'
+  | 'max_duration_sec'
+  | 'min_popularity'
+  | 'max_popularity';
 
 export interface ComboCondition {
   field: ComboConditionField;
@@ -183,6 +188,35 @@ function trackMatchesCondition(track: TrackRecord, cond: ComboCondition): boolea
     case 'max_plays': {
       const maxP = Number(val);
       matched = Number.isFinite(maxP) && (track.play_count || 0) <= maxP;
+      break;
+    }
+    case 'title_regex': {
+      try {
+        const re = new RegExp(cond.value, 'i');
+        matched = re.test(track.name || '');
+      } catch {
+        matched = (track.name || '').toLowerCase().includes(val);
+      }
+      break;
+    }
+    case 'min_duration_sec': {
+      const sec = Number(val);
+      matched = Number.isFinite(sec) && (track.duration_ms || 0) >= sec * 1000;
+      break;
+    }
+    case 'max_duration_sec': {
+      const sec = Number(val);
+      matched = Number.isFinite(sec) && (track.duration_ms || 0) > 0 && (track.duration_ms || 0) <= sec * 1000;
+      break;
+    }
+    case 'min_popularity': {
+      const pop = Number(val);
+      matched = Number.isFinite(pop) && (track.popularity || 0) >= pop;
+      break;
+    }
+    case 'max_popularity': {
+      const pop = Number(val);
+      matched = Number.isFinite(pop) && (track.popularity || 0) <= pop;
       break;
     }
   }

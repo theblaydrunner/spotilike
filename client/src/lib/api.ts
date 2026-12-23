@@ -57,6 +57,8 @@ export interface PlaylistCurationFilters {
   excludeRemix?: boolean;
   excludeSkits?: boolean;
   maxTracksPerArtist?: number | null;
+  minPopularity?: number | null;
+  maxTracks?: number | null;
   sortMode?: PlaylistSortMode;
   autoInfuseEnabled?: boolean;
   autoInfuseCount?: number;
@@ -246,6 +248,7 @@ export interface DuplicateCluster {
 }
 
 export type PresetSection =
+  | 'yolo'
   | 'routines'
   | 'places'
   | 'scenarios'
@@ -471,8 +474,20 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getPlaylists: () =>
-    request<{ managed: ManagedPlaylist[]; presets: PlaylistPreset[] }>('/api/playlists'),
+  getPlaylists: (tuning?: {
+    maxTracks?: number;
+    maxPerArtist?: number;
+    minPopularity?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (tuning?.maxTracks !== undefined) qs.set('maxTracks', String(tuning.maxTracks));
+    if (tuning?.maxPerArtist !== undefined) qs.set('maxPerArtist', String(tuning.maxPerArtist));
+    if (tuning?.minPopularity !== undefined) qs.set('minPopularity', String(tuning.minPopularity));
+    const q = qs.toString();
+    return request<{ managed: ManagedPlaylist[]; presets: PlaylistPreset[] }>(
+      `/api/playlists${q ? `?${q}` : ''}`
+    );
+  },
   previewPlaylistRule: (payload: {
     rule: PlaylistRule;
     filters?: PlaylistCurationFilters;

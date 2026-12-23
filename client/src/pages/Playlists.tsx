@@ -28,6 +28,7 @@ import {
   Trash2,
   Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   api,
@@ -50,6 +51,7 @@ type HubTabId = PresetSection | 'ai_suggested' | 'dna';
 
 const CURATED_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
   { id: 'dna', label: 'Playlist DNA (Public)', icon: Dna },
+  { id: 'yolo', label: 'YOLO & Conceptual', icon: Zap },
   { id: 'routines', label: 'Routines & Times', icon: Coffee },
   { id: 'places', label: 'Places & Destinations', icon: MapPin },
   { id: 'scenarios', label: 'Activities & Scenarios', icon: Flame },
@@ -73,8 +75,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [managed, setManaged] = useState<ManagedPlaylist[]>([]);
   const [presets, setPresets] = useState<PlaylistPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<HubTabId>('routines');
+  const [activeTab, setActiveTab] = useState<HubTabId>('yolo');
   const [search, setSearch] = useState('');
+  // Discover-style tuning sliders for Curated Presets
+  const [tuneMaxTracks, setTuneMaxTracks] = useState<number>(60);
+  const [tuneMaxPerArtist, setTuneMaxPerArtist] = useState<number>(3);
+  const [tuneMinPop, setTuneMinPop] = useState<number>(20);
   const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
   const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
@@ -197,9 +203,15 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     await loadData();
   };
 
-  const loadData = async () => {
+  const loadData = async (
+    tuning = {
+      maxTracks: tuneMaxTracks,
+      maxPerArtist: tuneMaxPerArtist,
+      minPopularity: tuneMinPop,
+    }
+  ) => {
     try {
-      const res = await api.getPlaylists();
+      const res = await api.getPlaylists(tuning);
       setManaged(res.managed);
       setPresets(res.presets);
     } catch (err) {
@@ -210,8 +222,16 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   };
 
   useEffect(() => {
-    loadData();
-  }, []);
+    const t = setTimeout(() => {
+      void loadData({
+        maxTracks: tuneMaxTracks,
+        maxPerArtist: tuneMaxPerArtist,
+        minPopularity: tuneMinPop,
+      });
+    }, 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tuneMaxTracks, tuneMaxPerArtist, tuneMinPop]);
 
   const filteredPresets = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -872,7 +892,73 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             )}
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-4">
+            {/* Discover-style Curated Tuning Sliders */}
+            {['yolo', 'routines', 'places', 'scenarios', 'vibes'].includes(activeTab) && (
+              <div className="rounded-2xl border border-slate-800 bg-[#131822] p-4 grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 font-medium">Playlist Size Cap</span>
+                    <span className="font-mono font-semibold text-emerald-400">
+                      {tuneMaxTracks === 0 ? 'Unlimited' : `${tuneMaxTracks} tracks`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={150}
+                    step={10}
+                    value={tuneMaxTracks}
+                    onChange={(e) => setTuneMaxTracks(Number(e.target.value))}
+                    className="w-full accent-emerald-500 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 font-medium">Max Per Artist</span>
+                    <span className="font-mono font-semibold text-sky-400">
+                      {tuneMaxPerArtist === 0 ? 'No Cap' : `${tuneMaxPerArtist} / artist`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={6}
+                    step={1}
+                    value={tuneMaxPerArtist}
+                    onChange={(e) => setTuneMaxPerArtist(Number(e.target.value))}
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 font-medium">Mainstream Floor</span>
+                    <span className="font-mono font-semibold text-amber-400">
+                      {tuneMinPop === 0
+                        ? 'All Cuts'
+                        : tuneMinPop <= 30
+                        ? `Balanced (${tuneMinPop}+)`
+                        : tuneMinPop <= 55
+                        ? `Popular + Gems (${tuneMinPop}+)`
+                        : `Hits Only (${tuneMinPop}+)`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={75}
+                    step={5}
+                    value={tuneMinPop}
+                    onChange={(e) => setTuneMinPop(Number(e.target.value))}
+                    className="w-full accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPresets.map((preset) => (
               <div
                 key={preset.key}
@@ -899,7 +985,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                     {preset.cadence} sync
                   </span>
                   <div className="flex items-center gap-1.5">
-                    {['routines', 'places', 'scenarios', 'vibes'].includes(preset.section) && (
+                    {['yolo', 'routines', 'places', 'scenarios', 'vibes'].includes(preset.section) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -927,6 +1013,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 </div>
               </div>
             ))}
+            </div>
           </div>
         )}
       </section>
