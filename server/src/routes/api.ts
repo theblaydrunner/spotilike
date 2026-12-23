@@ -917,7 +917,12 @@ apiRouter.get('/analytics', (_req, res) => {
 });
 
 apiRouter.get('/auditor/duplicates', (req, res) => {
-  const prefer = req.query.prefer === 'most_played' ? 'most_played' : 'officialness';
+  const prefer =
+    req.query.prefer === 'most_played'
+      ? 'most_played'
+      : req.query.prefer === 'earliest_liked'
+      ? 'earliest_liked'
+      : 'officialness';
   const allTracks = getAllTracks();
   const clusters = findDuplicateEditionClusters(allTracks, prefer);
   res.json({

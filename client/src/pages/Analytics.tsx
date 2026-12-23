@@ -59,7 +59,9 @@ function HorizontalBarList({
 
 export function Analytics() {
   const [tab, setTab] = useState<'analytics' | 'auditor'>('analytics');
-  const [auditorPrefer, setAuditorPrefer] = useState<'officialness' | 'most_played'>('officialness');
+  const [auditorPrefer, setAuditorPrefer] = useState<
+    'officialness' | 'most_played' | 'earliest_liked'
+  >('officialness');
   const [analytics, setAnalytics] = useState<LibraryAnalytics | null>(null);
   const [logs, setLogs] = useState<SyncLog[]>([]);
   const [clusters, setClusters] = useState<DuplicateCluster[]>([]);
@@ -352,6 +354,17 @@ export function Analytics() {
               >
                 Prefer Most Played
               </button>
+              <button
+                type="button"
+                onClick={() => setAuditorPrefer('earliest_liked')}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                  auditorPrefer === 'earliest_liked'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Prefer Earliest Liked (OG)
+              </button>
             </div>
           </div>
 
@@ -413,13 +426,22 @@ export function Analytics() {
                               </a>
                               {t.recommended && (
                                 <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                                  Recommended Canonical
+                                  Recommended
+                                </span>
+                              )}
+                              {t.earliestLiked && (
+                                <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+                                  OG Liked
                                 </span>
                               )}
                             </div>
                             <div className="truncate text-[11px] text-slate-400">
                               Album: <span className="text-slate-300">{t.albumName}</span> •{' '}
                               {t.releaseYear || '—'} •{' '}
+                              <span className="text-sky-300">
+                                Liked {new Date(t.addedAt).toLocaleDateString()}
+                              </span>{' '}
+                              •{' '}
                               <span className="font-semibold text-emerald-300">
                                 {t.playCount} {t.playCount === 1 ? 'play' : 'plays'}
                               </span>{' '}

@@ -23,12 +23,13 @@ export interface DuplicateCluster {
     externalUrl: string;
     officialnessScore: number;
     recommended: boolean;
+    earliestLiked: boolean;
   }>;
 }
 
 export function findDuplicateEditionClusters(
   allTracks: TrackRecord[],
-  prefer: 'officialness' | 'most_played' = 'officialness'
+  prefer: 'officialness' | 'most_played' | 'earliest_liked' = 'officialness'
 ): DuplicateCluster[] {
   const groups = new Map<string, TrackRecord[]>();
   for (const t of allTracks) {
@@ -43,6 +44,8 @@ export function findDuplicateEditionClusters(
   for (const [fp, tracks] of groups.entries()) {
     if (tracks.length < 2) continue;
 
+    const earliestTrackId = [...tracks].sort((a, b) => a.added_at.localeCompare(b.added_at))[0].id;
+
     const scored = tracks
       .map((t) => ({
         track: t,
@@ -51,6 +54,9 @@ export function findDuplicateEditionClusters(
       .sort((a, b) => {
         if (prefer === 'most_played') {
           const diff = (b.track.play_count || 0) - (a.track.play_count || 0);
+          if (diff !== 0) return diff;
+        } else if (prefer === 'earliest_liked') {
+          const diff = a.track.added_at.localeCompare(b.track.added_at);
           if (diff !== 0) return diff;
         }
         return b.score - a.score;
@@ -76,6 +82,7 @@ export function findDuplicateEditionClusters(
         externalUrl: track.external_url,
         officialnessScore: score,
         recommended: track.id === bestId,
+        earliestLiked: track.id === earliestTrackId,
       })),
     });
   }

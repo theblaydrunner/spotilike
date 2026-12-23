@@ -176,6 +176,7 @@ export interface DuplicateCluster {
     externalUrl: string;
     officialnessScore: number;
     recommended: boolean;
+    earliestLiked: boolean;
   }>;
 }
 
@@ -562,7 +563,9 @@ export const api = {
     }),
   getAnalytics: () =>
     request<{ analytics: LibraryAnalytics; recentLogs: SyncLog[] }>('/api/analytics'),
-  getDuplicateClusters: (prefer: 'officialness' | 'most_played' = 'officialness') =>
+  getDuplicateClusters: (
+    prefer: 'officialness' | 'most_played' | 'earliest_liked' = 'officialness'
+  ) =>
     request<{ prefer: string; totalClusters: number; clusters: DuplicateCluster[] }>(
       `/api/auditor/duplicates?prefer=${prefer}`
     ),
