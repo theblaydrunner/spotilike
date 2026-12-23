@@ -7,6 +7,7 @@ import { Builder } from './pages/Builder';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
 import { Playlists } from './pages/Playlists';
+import { Radar } from './pages/Radar';
 import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
 import { Suggestions } from './pages/Suggestions';
@@ -154,6 +155,7 @@ export function App() {
             path="/discover"
             element={<Suggestions status={status} refreshStatus={refreshStatus} />}
           />
+          <Route path="/radar" element={<Radar status={status} />} />
           <Route path="/library" element={<Library />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route

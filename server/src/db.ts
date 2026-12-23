@@ -117,6 +117,20 @@ export interface SuggestionDismissalRecord {
   created_at: string;
 }
 
+export interface PlaylistArchiveRecord {
+  id: string;
+  source_playlist_id: string;
+  source_name: string;
+  archive_playlist_id: string | null;
+  archive_name: string;
+  cadence: 'daily' | 'weekly';
+  enabled: number;
+  total_archived: number;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+}
+
 let dbInstance: DatabaseSync | null = null;
 
 export function getDb(customPath?: string): DatabaseSync {
@@ -286,6 +300,20 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_play_history_track ON play_history(track_id);
+
+    CREATE TABLE IF NOT EXISTS playlist_archives (
+      id TEXT PRIMARY KEY,
+      source_playlist_id TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      archive_playlist_id TEXT,
+      archive_name TEXT NOT NULL,
+      cadence TEXT NOT NULL DEFAULT 'weekly',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      total_archived INTEGER NOT NULL DEFAULT 0,
+      last_synced_at TEXT,
+      last_error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Safe v0.1.0 -> v1.1.0 migrations for existing databases
@@ -924,4 +952,53 @@ export function recomputeTrackPlayCounts(db = getDb()): void {
     SET play_count = COALESCE((SELECT COUNT(*) FROM play_history WHERE play_history.track_id = tracks.id), 0),
         last_played_at = (SELECT MAX(played_at) FROM play_history WHERE play_history.track_id = tracks.id);
   `);
+}
+
+// --- Playlist Archiver Helpers (v1.3.0) ---
+
+export function listPlaylistArchives(db = getDb()): PlaylistArchiveRecord[] {
+  return db
+    .prepare('SELECT * FROM playlist_archives ORDER BY created_at DESC')
+    .all() as unknown as PlaylistArchiveRecord[];
+}
+
+export function getArchiveById(id: string, db = getDb()): PlaylistArchiveRecord | null {
+  const row = db
+    .prepare('SELECT * FROM playlist_archives WHERE id = ?')
+    .get(id) as PlaylistArchiveRecord | undefined;
+  return row || null;
+}
+
+export function createPlaylistArchive(
+  input: {
+    id: string;
+    sourcePlaylistId: string;
+    sourceName: string;
+    archiveName: string;
+    cadence: 'daily' | 'weekly';
+  },
+  db = getDb()
+): PlaylistArchiveRecord {
+  db.prepare(
+    `INSERT INTO playlist_archives (id, source_playlist_id, source_name, archive_name, cadence)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(input.id, input.sourcePlaylistId, input.sourceName, input.archiveName, input.cadence);
+  return getArchiveById(input.id, db)!;
+}
+
+export function updateArchiveSyncResult(
+  id: string,
+  result: { archivePlaylistId: string | null; totalArchived: number; lastError: string | null },
+  db = getDb()
+): void {
+  db.prepare(
+    `UPDATE playlist_archives
+     SET archive_playlist_id = ?, total_archived = ?, last_synced_at = datetime('now'), last_error = ?
+     WHERE id = ?`
+  ).run(result.archivePlaylistId, result.totalArchived, result.lastError, id);
+}
+
+export function deletePlaylistArchive(id: string, db = getDb()): boolean {
+  const res = db.prepare('DELETE FROM playlist_archives WHERE id = ?').run(id);
+  return Number(res.changes) > 0;
 }

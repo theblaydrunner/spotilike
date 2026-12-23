@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-23
+
+### Added
+- **Radar, Archiver & Set Math Page (`/radar`):**
+  - **Discover Weekly / Release Radar / Daylist Archiver:** Load your Spotify playlists, schedule daily or weekly auto-snapshots, and preserve every rotating track into a permanent Spotify archive playlist before Spotify wipes it.
+  - **Album Completionist Radar:** Detects studio albums where you've liked 3+ tracks, scans the full tracklist via Deezer, and surfaces missing deep cuts with inline **30s audio previews** and **1-click Like** (using Original Studio Album resolution).
+  - **Playlist Set Math (Venn / Overlap / Subtract):** Compare any two Managed Playlists or virtual sets (*All Liked*, *Played in Last 14/30 Days*, *Never Played*) to inspect `A − B`, `A ∩ B` (with overlap %), `B − A`, and `A ∪ B` and push any resulting set straight to Spotify.
+- **Orphan Likes Inbox (`/library`):** Added **Orphan Likes Only** toggle to instantly surface Liked Songs not yet matched by any active managed playlist.
+- **Tests:** Added unit tests for Album Completionist Radar and Set Math (`24` passing tests total).
+
 ## [1.2.0] - 2026-12-23
 
 ### Added

@@ -103,6 +103,65 @@ export interface DryRunPreviewResponse {
   sampleTracks: LibraryTrack[];
 }
 
+export interface PlaylistArchive {
+  id: string;
+  sourcePlaylistId: string;
+  sourceName: string;
+  archivePlaylistId: string | null;
+  archiveUrl: string | null;
+  archiveName: string;
+  cadence: 'daily' | 'weekly';
+  enabled: boolean;
+  totalArchived: number;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+}
+
+export interface SpotifyUserPlaylist {
+  id: string;
+  name: string;
+  description: string;
+  ownerName: string;
+  trackCount: number;
+  imageUrl: string;
+  externalUrl: string;
+}
+
+export interface AlbumRadarEntry {
+  key: string;
+  albumName: string;
+  primaryArtist: string;
+  albumImageUrl: string;
+  releaseYear: number | null;
+  likedCount: number;
+  likedTrackNames: string[];
+}
+
+export interface MissingAlbumTrack {
+  title: string;
+  artist: string;
+  album: string;
+  trackPosition: number;
+  durationSec: number;
+  previewUrl: string | null;
+  coverUrl: string | null;
+}
+
+export interface SetMathResponse {
+  setALabel: string;
+  setBLabel: string;
+  countA: number;
+  countB: number;
+  overlapCount: number;
+  overlapPctOfA: number;
+  aMinusBCount: number;
+  bMinusACount: number;
+  unionCount: number;
+  aMinusB: LibraryTrack[];
+  overlap: LibraryTrack[];
+  bMinusA: LibraryTrack[];
+  union: LibraryTrack[];
+}
 export interface ServerSnapshotInfo {
   filename: string;
   sizeBytes: number;
@@ -600,6 +659,60 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ passcode }),
     }),
+  getArchives: () => request<{ archives: PlaylistArchive[] }>('/api/archives'),
+  getUserSpotifyPlaylists: () =>
+    request<{ playlists: SpotifyUserPlaylist[] }>('/api/archives/spotify-playlists'),
+  createArchive: (payload: {
+    sourcePlaylistId: string;
+    sourceName: string;
+    archiveName: string;
+    cadence: 'daily' | 'weekly';
+  }) =>
+    request<{ ok: boolean }>('/api/archives', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  snapshotArchive: (id: string) =>
+    request<{ ok: boolean; addedCount: number; sourceCount: number }>(
+      `/api/archives/${encodeURIComponent(id)}/snapshot`,
+      { method: 'POST' }
+    ),
+  deleteArchive: (id: string) =>
+    request<{ ok: boolean }>(`/api/archives/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getAlbumRadar: (minLiked = 3) =>
+    request<{ total: number; albums: AlbumRadarEntry[] }>(
+      `/api/radar/albums?minLiked=${minLiked}`
+    ),
+  scanAlbumMissingTracks: (artist: string, albumName: string) =>
+    request<{
+      ok: boolean;
+      albumTitle: string;
+      totalAlbumTracks: number;
+      missingTracks: MissingAlbumTrack[];
+    }>('/api/radar/albums/scan', {
+      method: 'POST',
+      body: JSON.stringify({ artist, albumName }),
+    }),
+  likeRadarTrack: (title: string, artist: string) =>
+    request<{ ok: boolean; trackName: string; albumName: string }>('/api/radar/like-track', {
+      method: 'POST',
+      body: JSON.stringify({ title, artist }),
+    }),
+  compareSetMath: (setA: string, setB: string) =>
+    request<SetMathResponse>('/api/set-math/compare', {
+      method: 'POST',
+      body: JSON.stringify({ setA, setB }),
+    }),
+  pushSetMath: (payload: {
+    setA: string;
+    setB: string;
+    operation: 'a_minus_b' | 'overlap' | 'b_minus_a' | 'union';
+    playlistName: string;
+  }) =>
+    request<{ ok: boolean; pushedCount: number; spotifyUrl: string }>('/api/set-math/push', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   deletePlaylist: (id: string) =>
     request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -620,6 +733,7 @@ export const api = {
     mood?: string;
     nationality?: string;
     enriched?: string;
+    orphans?: boolean;
     sort?: string;
     page?: number;
     limit?: number;
@@ -631,6 +745,7 @@ export const api = {
     if (params.mood) qs.set('mood', params.mood);
     if (params.nationality) qs.set('nationality', params.nationality);
     if (params.enriched) qs.set('enriched', params.enriched);
+    if (params.orphans) qs.set('orphans', '1');
     if (params.sort) qs.set('sort', params.sort);
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));

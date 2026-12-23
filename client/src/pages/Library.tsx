@@ -10,6 +10,7 @@ export function Library() {
   const [mood, setMood] = useState('');
   const [nationality, setNationality] = useState('');
   const [enrichedFilter, setEnrichedFilter] = useState('');
+  const [orphansOnly, setOrphansOnly] = useState(false);
   const [sort, setSort] = useState('added_desc');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<LibraryResponse | null>(null);
@@ -34,6 +35,7 @@ export function Library() {
         mood,
         nationality,
         enriched: enrichedFilter,
+        orphans: orphansOnly,
         sort,
         page,
         limit: 25,
@@ -46,7 +48,7 @@ export function Library() {
     const timer = setTimeout(loadLibrary, 150);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, decade, mood, nationality, enrichedFilter, sort, page]);
+  }, [q, decade, mood, nationality, enrichedFilter, orphansOnly, sort, page]);
 
   const openEditor = (track: LibraryTrack) => {
     setEditingTrack(track);
@@ -179,6 +181,19 @@ export function Library() {
             <option value="enriched">Enriched</option>
             <option value="pending">Pending Enrichment</option>
           </select>
+
+          <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={orphansOnly}
+              onChange={(e) => {
+                setOrphansOnly(e.target.checked);
+                setPage(1);
+              }}
+              className="accent-amber-400"
+            />
+            Orphan Likes Only
+          </label>
 
           <select
             value={sort}

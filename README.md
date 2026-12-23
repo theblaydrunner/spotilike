@@ -65,8 +65,8 @@ Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTT
 | **`v1.0.0`** | **Production Release:** iTunes Genres, ListenBrainz Similarity, Passcode Lock & Mobile Polish | ✅ Released |
 | **`v1.1.0`** | **Personal Play Counts:** 24/7 Play-History Poller, Streaming History Importer & Play-Count Dedup/Filters | ✅ Released |
 | **`v1.2.0`** | **Living Playlists & Flow:** Exile & Return, Unplayed Vault, 4x/Day Dayparting, True Smart Shuffle & Energy Curves | ✅ Released |
-| **`v1.3.0`** | **Radar & Set Math:** Daylist/Discover Archiver, Album Completionist Radar, Orphan Likes & Venn/Subtract | Next Up |
-| **`v1.4.0`** | **Visual Polish & Self-Healing:** Auto-Generated Spotify Cover Art & Greyed-Out Track Healer | Planned |
+| **`v1.3.0`** | **Radar & Set Math:** Daylist/Discover Archiver, Album Completionist Radar, Orphan Likes & Venn/Subtract | ✅ Released |
+| **`v1.4.0`** | **Visual Polish & Self-Healing:** Auto-Generated Spotify Cover Art & Greyed-Out Track Healer | Next Up |
 | **`v1.5.0`** | **"Sonic Brain" Mind Map:** Animated 60 FPS Electric Neural Graph & Radar Visualizer | Planned |
 
 Full milestone details live in [ROADMAP.md](ROADMAP.md).

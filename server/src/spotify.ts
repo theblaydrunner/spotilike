@@ -483,3 +483,51 @@ export async function fetchRecentlyPlayed(limit = 50): Promise<SpotifyRecentlyPl
   );
   return res.items || [];
 }
+
+export interface SpotifyUserPlaylistSummary {
+  id: string;
+  name: string;
+  description: string;
+  ownerName: string;
+  trackCount: number;
+  imageUrl: string;
+  externalUrl: string;
+}
+
+export async function fetchUserSpotifyPlaylists(limit = 50): Promise<SpotifyUserPlaylistSummary[]> {
+  const results: SpotifyUserPlaylistSummary[] = [];
+  let nextUrl: string | null = `/me/playlists?limit=${Math.min(50, limit)}`;
+  let pages = 0;
+
+  while (nextUrl && pages < 4) {
+    pages += 1;
+    const page: {
+      items?: Array<{
+        id: string;
+        name: string;
+        description?: string;
+        owner?: { display_name?: string };
+        tracks?: { total?: number };
+        images?: Array<{ url: string }>;
+        external_urls?: { spotify?: string };
+      } | null>;
+      next?: string | null;
+    } = await spotifyFetch(nextUrl);
+
+    for (const item of page.items || []) {
+      if (!item || !item.id) continue;
+      results.push({
+        id: item.id,
+        name: item.name,
+        description: item.description || '',
+        ownerName: item.owner?.display_name || '',
+        trackCount: item.tracks?.total || 0,
+        imageUrl: item.images?.[0]?.url || '',
+        externalUrl: item.external_urls?.spotify || `https://open.spotify.com/playlist/${item.id}`,
+      });
+    }
+    nextUrl = page.next || null;
+  }
+
+  return results;
+}

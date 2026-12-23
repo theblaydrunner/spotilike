@@ -141,14 +141,14 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v1.3.0` — Radar, Playlist Archiver & Set-Math Curation
+## `v1.3.0` — Radar, Playlist Archiver & Set-Math Curation ✅
 **Goal:** Never lose a rotating Spotify playlist, uncover missing deep cuts from albums you already love, and slice playlists with set math.
 
-- [ ] **Discover Weekly / Release Radar / Daylist Archiver:** Scheduled auto-snapshotting of rotating Spotify playlists into permanent archive playlists before Spotify wipes them
-- [ ] **Album Completionist Radar:** Spots studio albums where you've already liked 3+ tracks and surfaces the remaining tracks from those exact albums with 30s previews & 1-click Like/Add
-- [ ] **"Orphan Likes" Inbox View:** Dedicated Library filter showing Liked Songs not yet matched by any managed playlist
-- [ ] **Playlist Set Math (Venn / Overlap / Subtract):** Compare overlap between any 2+ playlists and support `MINUS` / `INTERSECT` rules (e.g. *Gym Mix MINUS Played in Last 14 Days*)
-- [ ] Docs, tests, cleanup pass, GitHub release `v1.3.0`
+- [x] **Discover Weekly / Release Radar / Daylist Archiver:** Scheduled auto-snapshotting of rotating Spotify playlists into permanent archive playlists before Spotify wipes them
+- [x] **Album Completionist Radar:** Spots studio albums where you've already liked 3+ tracks and surfaces the remaining tracks from those exact albums with 30s previews & 1-click Like
+- [x] **"Orphan Likes" Inbox View:** Dedicated Library filter showing Liked Songs not yet matched by any managed playlist
+- [x] **Playlist Set Math (Venn / Overlap / Subtract):** Compare overlap between any 2+ playlists or virtual play sets and push `A − B`, `A ∩ B`, `B − A`, or `A ∪ B` straight to Spotify
+- [x] Docs, tests, cleanup pass, GitHub release `v1.3.0`
 
 ---
 

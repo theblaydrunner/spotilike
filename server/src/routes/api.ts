@@ -4,6 +4,7 @@ import {
   computeLibraryAnalytics,
   findDuplicateEditionClusters,
 } from '../analytics.js';
+import { runPlaylistArchiveSnapshot } from '../archiver.js';
 import {
   clearSessionCookie,
   isPasscodeEnabled,
@@ -28,12 +29,15 @@ import {
   bulkSetStagedChecked,
   clearSpotifyAuth,
   createManagedPlaylist,
+  createPlaylistArchive,
   deleteManagedPlaylist,
+  deletePlaylistArchive,
   deletePlaylistOverride,
   deleteStagedSuggestion,
   deleteStagedSuggestionsByArtist,
   getAllSettings,
   getAllTracks,
+  getArchiveById,
   getDb,
   getLibraryStats,
   getManagedPlaylistById,
@@ -44,6 +48,7 @@ import {
   getTrackById,
   listDismissals,
   listManagedPlaylists,
+  listPlaylistArchives,
   listStagedSuggestions,
   removeDismissal,
   setPlaylistOverride,
@@ -91,13 +96,27 @@ import {
   pushCheckedSuggestionsToSpotify,
 } from '../suggestions/engine.js';
 import {
+  findAlbumCompletionCandidates,
+  scanMissingTracksForAlbum,
+} from '../radar.js';
+import {
+  computeSetMath,
+  findOrphanTrackIds,
+  resolveVirtualOrManagedSet,
+} from '../setMath.js';
+import {
+  addTracksToSpotifyPlaylist,
   buildAuthorizeDetails,
   consumeOAuthState,
+  createSpotifyPlaylist,
   exchangeCodeForTokens,
+  fetchUserSpotifyPlaylists,
   getSpotifyCredentials,
   removeTracksFromLikedSongs,
   resolveRedirectInfo,
+  saveTracksToLikedSongs,
 } from '../spotify.js';
+import { resolveTrackToSpotify } from '../suggestions/resolver.js';
 import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
 import { getSyncIntervalMinutes, startSyncWorker } from '../worker.js';
 
@@ -958,6 +977,204 @@ apiRouter.post('/play-history/import', (req, res) => {
   res.json({ ok: true, ...result });
 });
 
+// --- Playlist Archiver, Album Completionist Radar & Set Math (v1.3.0) ---
+
+apiRouter.get('/archives', (_req, res) => {
+  const archives = listPlaylistArchives().map((a) => ({
+    id: a.id,
+    sourcePlaylistId: a.source_playlist_id,
+    sourceName: a.source_name,
+    archivePlaylistId: a.archive_playlist_id,
+    archiveUrl: a.archive_playlist_id
+      ? `https://open.spotify.com/playlist/${a.archive_playlist_id}`
+      : null,
+    archiveName: a.archive_name,
+    cadence: a.cadence,
+    enabled: Boolean(a.enabled),
+    totalArchived: a.total_archived,
+    lastSyncedAt: a.last_synced_at,
+    lastError: a.last_error,
+  }));
+  res.json({ archives });
+});
+
+apiRouter.get('/archives/spotify-playlists', async (_req, res) => {
+  try {
+    if (!getSpotifyAuth()) {
+      res.status(400).json({ error: 'Spotify is not connected.' });
+      return;
+    }
+    const playlists = await fetchUserSpotifyPlaylists(50);
+    res.json({ playlists });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to fetch Spotify playlists.',
+    });
+  }
+});
+
+apiRouter.post('/archives', async (req, res) => {
+  const sourcePlaylistId = String(req.body?.sourcePlaylistId || '').trim();
+  const sourceName = String(req.body?.sourceName || 'Spotify Playlist').trim();
+  const archiveName = String(req.body?.archiveName || `${sourceName} (Archive)`).trim();
+  const cadence = req.body?.cadence === 'daily' ? 'daily' : 'weekly';
+
+  if (!sourcePlaylistId) {
+    res.status(400).json({ error: 'sourcePlaylistId is required.' });
+    return;
+  }
+
+  const created = createPlaylistArchive({
+    id: crypto.randomUUID(),
+    sourcePlaylistId,
+    sourceName,
+    archiveName,
+    cadence,
+  });
+
+  if (req.body?.snapshotNow !== false && getSpotifyAuth()) {
+    try {
+      await runPlaylistArchiveSnapshot(created.id);
+    } catch (err) {
+      console.error(`[archiver] initial snapshot failed:`, err);
+    }
+  }
+
+  res.status(201).json({ ok: true, archive: getArchiveById(created.id) });
+});
+
+apiRouter.post('/archives/:id/snapshot', async (req, res) => {
+  try {
+    const result = await runPlaylistArchiveSnapshot(req.params.id);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Snapshot failed.' });
+  }
+});
+
+apiRouter.delete('/archives/:id', (req, res) => {
+  deletePlaylistArchive(req.params.id);
+  res.json({ ok: true });
+});
+
+apiRouter.get('/radar/albums', (req, res) => {
+  const minLiked = Math.max(2, Math.min(15, Number(req.query.minLiked || 3)));
+  const allTracks = getAllTracks();
+  const albums = findAlbumCompletionCandidates(allTracks, minLiked);
+  res.json({ total: albums.length, albums: albums.slice(0, 80) });
+});
+
+apiRouter.post('/radar/albums/scan', async (req, res) => {
+  const artist = String(req.body?.artist || '').trim();
+  const albumName = String(req.body?.albumName || '').trim();
+  if (!artist || !albumName) {
+    res.status(400).json({ error: 'artist and albumName are required.' });
+    return;
+  }
+  try {
+    const result = await scanMissingTracksForAlbum(artist, albumName, getAllTracks());
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Album scan failed.' });
+  }
+});
+
+apiRouter.post('/radar/like-track', async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const artist = String(req.body?.artist || '').trim();
+  if (!title || !artist) {
+    res.status(400).json({ error: 'title and artist are required.' });
+    return;
+  }
+  try {
+    const resolved = await resolveTrackToSpotify(title, artist, { preferCanonicalAlbum: true });
+    if (!resolved) {
+      res.status(404).json({ error: 'Could not find that track on Spotify.' });
+      return;
+    }
+    const id = resolved.uri.replace(/^spotify:track:/, '');
+    await saveTracksToLikedSongs([id]);
+    res.json({ ok: true, trackName: resolved.trackName, albumName: resolved.albumName });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to like track.';
+    res.status(400).json({
+      error: /403/.test(msg)
+        ? 'Spotify returned 403 — reconnect Spotify once in Settings for user-library-modify scope.'
+        : msg,
+    });
+  }
+});
+
+apiRouter.post('/set-math/compare', (req, res) => {
+  const setAKey = String(req.body?.setA || '__all_liked__');
+  const setBKey = String(req.body?.setB || '__played_14d__');
+  const allTracks = getAllTracks();
+  const managed = listManagedPlaylists();
+
+  const setA = resolveVirtualOrManagedSet(setAKey, allTracks, managed);
+  const setB = resolveVirtualOrManagedSet(setBKey, allTracks, managed);
+  const comparison = computeSetMath(setA.label, setA.tracks, setB.label, setB.tracks);
+
+  res.json({
+    ...comparison,
+    aMinusB: comparison.aMinusB.slice(0, 60).map(formatTrackRow),
+    overlap: comparison.overlap.slice(0, 60).map(formatTrackRow),
+    bMinusA: comparison.bMinusA.slice(0, 60).map(formatTrackRow),
+    union: comparison.union.slice(0, 60).map(formatTrackRow),
+  });
+});
+
+apiRouter.post('/set-math/push', async (req, res) => {
+  const setAKey = String(req.body?.setA || '__all_liked__');
+  const setBKey = String(req.body?.setB || '__played_14d__');
+  const op = String(req.body?.operation || 'a_minus_b');
+  const name = String(req.body?.playlistName || 'Spotilike Set Math').trim();
+
+  if (!getSpotifyAuth()) {
+    res.status(400).json({ error: 'Spotify is not connected.' });
+    return;
+  }
+
+  const allTracks = getAllTracks();
+  const managed = listManagedPlaylists();
+  const setA = resolveVirtualOrManagedSet(setAKey, allTracks, managed);
+  const setB = resolveVirtualOrManagedSet(setBKey, allTracks, managed);
+  const comp = computeSetMath(setA.label, setA.tracks, setB.label, setB.tracks);
+
+  const chosen =
+    op === 'overlap'
+      ? comp.overlap
+      : op === 'b_minus_a'
+      ? comp.bMinusA
+      : op === 'union'
+      ? comp.union
+      : comp.aMinusB;
+
+  if (chosen.length === 0) {
+    res.status(400).json({ error: 'Resulting set has 0 tracks.' });
+    return;
+  }
+
+  try {
+    const created = await createSpotifyPlaylist(
+      name,
+      `Created by Spotilike Set Math (${setA.label} vs ${setB.label}).`,
+      false
+    );
+    await addTracksToSpotifyPlaylist(
+      created.id,
+      chosen.slice(0, 10000).map((t) => t.uri)
+    );
+    res.json({
+      ok: true,
+      pushedCount: Math.min(chosen.length, 10000),
+      spotifyUrl: `https://open.spotify.com/playlist/${created.id}`,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to push set.' });
+  }
+});
+
 apiRouter.post('/auditor/consolidate', async (req, res) => {
   const removeIds = Array.isArray(req.body?.removeTrackIds)
     ? req.body.removeTrackIds.map(String).filter(Boolean)
@@ -1020,6 +1237,7 @@ apiRouter.get('/library', (req, res) => {
   const nationality =
     typeof req.query.nationality === 'string' ? req.query.nationality.trim() : '';
   const enriched = typeof req.query.enriched === 'string' ? req.query.enriched.trim() : '';
+  const orphansOnly = req.query.orphans === '1' || req.query.orphans === 'true';
   const sort = typeof req.query.sort === 'string' ? req.query.sort : 'added_desc';
   const page = Math.max(1, Number(req.query.page || 1));
   const limit = Math.min(100, Math.max(10, Number(req.query.limit || 25)));
@@ -1057,6 +1275,11 @@ apiRouter.get('/library', (req, res) => {
     whereClauses.push('enriched_at IS NULL');
   }
 
+  let orphanIds: Set<string> | null = null;
+  if (orphansOnly) {
+    orphanIds = findOrphanTrackIds(getAllTracks(db), listManagedPlaylists(db));
+  }
+
   const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
   const orderByMap: Record<string, string> = {
@@ -1070,13 +1293,24 @@ apiRouter.get('/library', (req, res) => {
   };
   const orderBy = orderByMap[sort] || orderByMap.added_desc;
 
-  const countRow = db
-    .prepare(`SELECT COUNT(*) AS count FROM tracks ${whereSql}`)
-    .get(...params) as { count: number };
-
-  const rows = db
-    .prepare(`SELECT * FROM tracks ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset) as unknown as TrackRecord[];
+  let total = 0;
+  let rows: TrackRecord[] = [];
+  if (orphanIds) {
+    const allFiltered = db
+      .prepare(`SELECT * FROM tracks ${whereSql} ORDER BY ${orderBy}`)
+      .all(...params) as unknown as TrackRecord[];
+    const matchingOrphans = allFiltered.filter((r) => orphanIds!.has(r.id));
+    total = matchingOrphans.length;
+    rows = matchingOrphans.slice(offset, offset + limit);
+  } else {
+    const countRow = db
+      .prepare(`SELECT COUNT(*) AS count FROM tracks ${whereSql}`)
+      .get(...params) as { count: number };
+    total = countRow.count;
+    rows = db
+      .prepare(`SELECT * FROM tracks ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as unknown as TrackRecord[];
+  }
 
   const decades = db
     .prepare(
@@ -1091,7 +1325,7 @@ apiRouter.get('/library', (req, res) => {
     .all() as Array<{ nationality: string; count: number }>;
 
   res.json({
-    total: countRow.count,
+    total,
     page,
     limit,
     decades,

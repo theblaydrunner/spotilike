@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
   Compass,
+  Disc3,
   LayoutDashboard,
   Library,
   ListMusic,
@@ -56,6 +57,10 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       <NavLink to="/discover" className={navClass} onClick={onClick}>
         <Compass className="h-4 w-4 text-amber-400" />
         Discover
+      </NavLink>
+      <NavLink to="/radar" className={navClass} onClick={onClick}>
+        <Disc3 className="h-4 w-4 text-sky-400" />
+        Radar
       </NavLink>
       <NavLink to="/library" className={navClass} onClick={onClick}>
         <Library className="h-4 w-4" />

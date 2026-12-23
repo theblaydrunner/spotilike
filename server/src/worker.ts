@@ -1,4 +1,5 @@
 import cron, { type ScheduledTask } from 'node-cron';
+import { runScheduledArchives } from './archiver.js';
 import { getLibraryStats, getSetting, getSpotifyAuth } from './db.js';
 import {
   getEnrichmentProgress,
@@ -78,16 +79,18 @@ export function startSyncWorker(): void {
     await syncAllEnabledPlaylists('dayparting');
   });
 
-  // Daily 04:00 refresh for daily randomized / exile_return playlists
+  // Daily 04:00 refresh for daily randomized / exile_return playlists + daily archives
   dailyPlaylistTask = cron.schedule('0 4 * * *', async () => {
     if (!getSpotifyAuth()) return;
     await syncAllEnabledPlaylists('daily');
+    await runScheduledArchives('daily');
   });
 
-  // Weekly Monday 04:15 refresh for weekly randomized playlists
+  // Weekly Monday 04:15 refresh for weekly randomized playlists + weekly archives (Discover Weekly / Release Radar)
   weeklyPlaylistTask = cron.schedule('15 4 * * 1', async () => {
     if (!getSpotifyAuth()) return;
     await syncAllEnabledPlaylists('weekly');
+    await runScheduledArchives('weekly');
   });
 
   console.log(
