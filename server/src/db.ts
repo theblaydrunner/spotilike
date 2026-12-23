@@ -87,6 +87,34 @@ export interface PlaylistOverrideRecord {
   created_at: string;
 }
 
+export interface StagedSuggestionRecord {
+  id: string;
+  target_playlist_id: string;
+  title: string;
+  artist: string;
+  album: string;
+  canonical_fp: string;
+  sources_json: string;
+  score: number;
+  popularity: number;
+  bpm: number | null;
+  preview_url: string | null;
+  cover_url: string | null;
+  isrc: string | null;
+  reason: string | null;
+  checked: number;
+  spotify_uri: string | null;
+  spotify_album: string | null;
+  created_at: string;
+}
+
+export interface SuggestionDismissalRecord {
+  key: string;
+  kind: 'track' | 'artist';
+  label: string;
+  created_at: string;
+}
+
 let dbInstance: DatabaseSync | null = null;
 
 export function getDb(customPath?: string): DatabaseSync {
@@ -216,6 +244,36 @@ export function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (playlist_id, track_id),
       FOREIGN KEY (playlist_id) REFERENCES managed_playlists(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS suggestion_dismissals (
+      key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      label TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS staged_suggestions (
+      id TEXT PRIMARY KEY,
+      target_playlist_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      artist TEXT NOT NULL,
+      album TEXT NOT NULL DEFAULT '',
+      canonical_fp TEXT NOT NULL,
+      sources_json TEXT NOT NULL DEFAULT '[]',
+      score REAL NOT NULL DEFAULT 0,
+      popularity INTEGER NOT NULL DEFAULT 0,
+      bpm INTEGER,
+      preview_url TEXT,
+      cover_url TEXT,
+      isrc TEXT,
+      reason TEXT,
+      checked INTEGER NOT NULL DEFAULT 0,
+      spotify_uri TEXT,
+      spotify_album TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_staged_target ON staged_suggestions(target_playlist_id);
   `);
 
   // Safe v0.1.0 -> v0.4.0 migrations for existing databases
@@ -696,4 +754,118 @@ export function deletePlaylistOverride(
     .prepare('DELETE FROM playlist_track_overrides WHERE playlist_id = ? AND track_id = ?')
     .run(playlistId, trackId);
   return Number(res.changes) > 0;
+}
+
+// --- Suggestions Staging & Dismissals (v0.5.0) ---
+
+export function listDismissals(db = getDb()): SuggestionDismissalRecord[] {
+  return db
+    .prepare('SELECT key, kind, label, created_at FROM suggestion_dismissals ORDER BY created_at DESC')
+    .all() as unknown as SuggestionDismissalRecord[];
+}
+
+export function addDismissal(
+  key: string,
+  kind: 'track' | 'artist',
+  label: string,
+  db = getDb()
+): void {
+  db.prepare(
+    `INSERT INTO suggestion_dismissals (key, kind, label, created_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(key) DO NOTHING`
+  ).run(key, kind, label);
+}
+
+export function removeDismissal(key: string, db = getDb()): boolean {
+  const res = db.prepare('DELETE FROM suggestion_dismissals WHERE key = ?').run(key);
+  return Number(res.changes) > 0;
+}
+
+export function listStagedSuggestions(
+  targetPlaylistId: string,
+  db = getDb()
+): StagedSuggestionRecord[] {
+  return db
+    .prepare('SELECT * FROM staged_suggestions WHERE target_playlist_id = ? ORDER BY score DESC')
+    .all(targetPlaylistId) as unknown as StagedSuggestionRecord[];
+}
+
+export function replaceStagedSuggestions(
+  targetPlaylistId: string,
+  items: Array<Omit<StagedSuggestionRecord, 'created_at'>>,
+  db = getDb()
+): void {
+  db.exec('BEGIN TRANSACTION');
+  try {
+    db.prepare('DELETE FROM staged_suggestions WHERE target_playlist_id = ?').run(targetPlaylistId);
+    const stmt = db.prepare(
+      `INSERT INTO staged_suggestions (
+        id, target_playlist_id, title, artist, album, canonical_fp, sources_json,
+        score, popularity, bpm, preview_url, cover_url, isrc, reason, checked,
+        spotify_uri, spotify_album
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const s of items) {
+      stmt.run(
+        s.id,
+        s.target_playlist_id,
+        s.title,
+        s.artist,
+        s.album,
+        s.canonical_fp,
+        s.sources_json,
+        s.score,
+        s.popularity,
+        s.bpm,
+        s.preview_url,
+        s.cover_url,
+        s.isrc,
+        s.reason,
+        s.checked,
+        s.spotify_uri,
+        s.spotify_album
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function setStagedSuggestionChecked(
+  id: string,
+  checked: boolean,
+  db = getDb()
+): void {
+  db.prepare('UPDATE staged_suggestions SET checked = ? WHERE id = ?').run(checked ? 1 : 0, id);
+}
+
+export function bulkSetStagedChecked(
+  targetPlaylistId: string,
+  ids: string[],
+  checked: boolean,
+  db = getDb()
+): void {
+  const stmt = db.prepare(
+    'UPDATE staged_suggestions SET checked = ? WHERE target_playlist_id = ? AND id = ?'
+  );
+  for (const id of ids) {
+    stmt.run(checked ? 1 : 0, targetPlaylistId, id);
+  }
+}
+
+export function deleteStagedSuggestion(id: string, db = getDb()): void {
+  db.prepare('DELETE FROM staged_suggestions WHERE id = ?').run(id);
+}
+
+export function deleteStagedSuggestionsByArtist(
+  targetPlaylistId: string,
+  artistName: string,
+  db = getDb()
+): void {
+  db.prepare(
+    'DELETE FROM staged_suggestions WHERE target_playlist_id = ? AND LOWER(artist) = LOWER(?)'
+  ).run(targetPlaylistId, artistName);
 }

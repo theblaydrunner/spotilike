@@ -98,6 +98,36 @@ export interface ServerSnapshotInfo {
   modifiedAt: string;
 }
 
+export interface StagedSuggestion {
+  id: string;
+  targetPlaylistId: string;
+  title: string;
+  artist: string;
+  album: string;
+  canonicalFp: string;
+  sources: string[];
+  score: number;
+  popularity: number;
+  bpm: number | null;
+  previewUrl: string | null;
+  coverUrl: string | null;
+  isrc: string | null;
+  reason: string | null;
+  checked: boolean;
+  spotifyUri: string | null;
+  spotifyAlbum: string | null;
+  createdAt: string;
+}
+
+export interface AiPlaylistConcept {
+  name: string;
+  description: string;
+  vibe: string;
+  groups: ComboRuleGroup[];
+  sampleNewTracks: Array<{ title: string; artist: string }>;
+  localMatchCount: number;
+}
+
 export interface PlaylistPreset {
   key: string;
   name: string;
@@ -399,6 +429,63 @@ export const api = {
     }>('/api/backup/restore', {
       method: 'POST',
       body: JSON.stringify({ payload, mode }),
+    }),
+  getStagedSuggestions: (targetPlaylistId = '__draft__') =>
+    request<{ targetPlaylistId: string; items: StagedSuggestion[] }>(
+      `/api/suggestions/staged?targetPlaylistId=${encodeURIComponent(targetPlaylistId)}`
+    ),
+  generateSuggestions: (payload: {
+    targetPlaylistId: string;
+    seedArtist?: string;
+    sources: { deezer: boolean; lastfm: boolean; ai: boolean };
+    count: number;
+    similarity: number;
+    minPopularity: number;
+  }) =>
+    request<{ ok: boolean; items: StagedSuggestion[] }>('/api/suggestions/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  toggleStagedSuggestion: (id: string, checked: boolean) =>
+    request<{ ok: boolean }>(`/api/suggestions/staged/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ checked }),
+    }),
+  bulkCheckStaged: (targetPlaylistId: string, ids: string[], checked: boolean) =>
+    request<{ ok: boolean }>('/api/suggestions/staged/bulk-check', {
+      method: 'POST',
+      body: JSON.stringify({ targetPlaylistId, ids, checked }),
+    }),
+  dismissSuggestion: (payload: {
+    kind: 'track' | 'artist';
+    id?: string;
+    targetPlaylistId: string;
+    label: string;
+    canonicalFp?: string;
+  }) =>
+    request<{ ok: boolean }>('/api/suggestions/dismiss', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  pushSuggestionsToSpotify: (payload: {
+    targetPlaylistId: string;
+    newPlaylistName?: string;
+    preferCanonicalAlbum: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      spotifyPlaylistId: string;
+      spotifyUrl: string;
+      pushedCount: number;
+      unresolved: Array<{ title: string; artist: string }>;
+    }>('/api/suggestions/push', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  generateAiConcepts: (count = 6) =>
+    request<{ ok: boolean; concepts: AiPlaylistConcept[] }>('/api/suggestions/ai-concepts', {
+      method: 'POST',
+      body: JSON.stringify({ count }),
     }),
   deletePlaylist: (id: string) =>
     request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {

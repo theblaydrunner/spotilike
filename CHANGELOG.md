@@ -3,6 +3,15 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- **Multi-Source Suggestions Engine (`server/src/suggestions/`):** Blends **Deezer** (free, no key: related artists, radio, `rank`, 30s `preview` MP3s), **Last.fm** (`track.getSimilar` match scores), and optional **AI Curator** with Consensus boosting and strict fuzzy deduplication against your Liked Songs and permanent Dismiss/Mute list.
+- **Discover & Staging Sandbox UI (`/discover`):** Stage unowned tracks temporarily into any existing managed playlist or a new draft playlist; tune with **Count**, **Similarity Depth**, and **Mainstream Floor** sliders; filter by Artist/Source, sort, play inline **30-second previews**, bulk-check, **Dismiss Track**, or **Mute Artist**.
+- **Canonical Studio Album / "Officialness" Resolver:** Toggleable **Original Studio Album Priority** ranks Spotify candidates so original studio albums win over Deluxe/Remaster/Compilation/Live offshoots when pushing approved tracks.
+- **AI Suggested Playlists:** Generates personalized playlist concepts (unique names, vibes, descriptions, ready-to-sync Spotilike rules, and bonus unowned track ideas) directly from your library with 1-click playlist creation.
+- **Docs & Tests:** Added `docs/SUGGESTIONS_ENGINE.md` and unit tests covering Deezer rank normalization and Canonical Album Officialness ranking.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

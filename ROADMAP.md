@@ -67,28 +67,28 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.5.0` — Multi-Source Suggestions Engine & Staging Sandbox
-**Goal:** Discover unowned tracks that fit any existing or new playlist using selectable/blended similarity sources (**Deezer**, **Last.fm**, and optional **AI**), tune suggestions with sliders, audition with 30s previews, and push approved tracks into Spotify.
+## `v0.5.0` — Multi-Source Suggestions Engine, Staging Sandbox & AI Playlist Concepts ✅
+**Goal:** Discover unowned tracks that fit any existing or new playlist using selectable/blended similarity sources (**Deezer**, **Last.fm**, and optional **AI**), tune suggestions with sliders, audition with 30s previews, push approved tracks via Canonical Studio Album resolution, and brainstorm AI-suggested playlists.
 
-- [ ] **Multi-Source Similarity Backends (toggleable or blended consensus):**
+- [x] **Multi-Source Similarity Backends (toggleable or blended consensus):**
   - **Deezer** (free, no key): `/artist/{id}/related`, `/artist/{id}/radio`, `/artist/{id}/top`, `rank` popularity score, `bpm`, and 30s `preview` URLs
-  - **Last.fm** (free API key): `track.getSimilar` & `artist.getSimilar` with crowd-sourced match scores (`0.0–1.0`)
-  - **Optional AI / LLM Curator:** Vibe-based discovery blended alongside Deezer & Last.fm
-- [ ] **Strict Fuzzy Deduplication:** Normalizes titles & artists (stripping `- 20XX Remaster`, `- From "..." Soundtrack`, `(feat. ...)`, punctuation) so suggestions never duplicate tracks already in your Liked Songs or target playlists
-- [ ] **Interactive Tuning Sliders:**
-  - Suggestion count slider (e.g. `10` – `100` tracks)
+  - **Last.fm** (free API key): `track.getSimilar` with crowd-sourced match scores (`0.0–1.0`)
+  - **Optional AI / LLM Curator:** Vibe-based discovery + **AI Suggested Playlist Concepts** (creative names, vibes, descriptions & 1-click live rules from your library)
+- [x] **Strict Fuzzy Deduplication:** Normalizes titles & artists (stripping `- 20XX Remaster`, `- From "..." Soundtrack`, `(feat. ...)`, punctuation) so suggestions never duplicate tracks already in your Liked Songs or dismissed/muted items
+- [x] **Interactive Tuning Sliders:**
+  - Suggestion count slider (`10` – `100` tracks)
   - Similarity / discovery depth slider (*Core Match* ↔ *Balanced* ↔ *Adventurous*)
-  - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts* via Deezer `rank` / Last.fm listeners)
-- [ ] **Color-Coded Staging Queue & Fast Triage UI (Temporary Capacity):**
+  - Popularity / mainstream floor slider (*Known Hits Only* ↔ *Deeper Cuts*)
+- [x] **Color-Coded Staging Queue & Fast Triage UI (Temporary Capacity):**
   - Stage suggestions inside any existing managed playlist (visually distinguished with a `"Suggested"` badge) or into a brand-new draft playlist
-  - **Filter & Sort controls:** Filter by **Artist**, **Source** (Deezer / Last.fm / Consensus), or **Decade**; sort by *Match Score*, *Popularity*, *Artist*, *Year*, or *BPM*
-  - **Low-friction bulk actions:** *Select Top N*, *Select All by Artist*, *Dismiss Track*, or *Mute Artist* (never suggest again)
+  - **Filter & Sort controls:** Filter by **Artist** or **Source** (Deezer / Last.fm / Consensus / AI); sort by *Best Match*, *Popularity*, or *Artist*
+  - **Low-friction bulk actions:** *Select Top 15*, *Select All Visible*, *Dismiss Track*, or *Mute Artist* (never suggest again)
   - Inline 30-second audio preview button per track (via Deezer `preview`)
-- [ ] **Canonical Album / "Officialness" Resolver (Toggleable) + Push to Spotify:**
-  - Automatically ranks candidate Spotify releases by officialness: **Original Studio Album** > **Deluxe / Remaster** > **Single / EP** > **Compilation / Greatest Hits / Soundtrack** (e.g. picks *Hail to the King* from the original studio album, not offshoots), with optional toggle to inspect/pick alternates
+- [x] **Canonical Album / "Officialness" Resolver (Toggleable) + Push to Spotify:**
+  - Automatically ranks candidate Spotify releases by officialness: **Original Studio Album** > **Deluxe / Remaster** > **Single / EP** > **Compilation / Greatest Hits / Soundtrack**
   - Pushes approved tracks cleanly into the chosen existing or new Spotify playlist
-- [ ] Documentation: `docs/SUGGESTIONS_ENGINE.md`
-- [ ] Cleanup pass, tests, GitHub release `v0.5.0`
+- [x] Documentation: `docs/SUGGESTIONS_ENGINE.md`
+- [x] Cleanup pass, tests, GitHub release `v0.5.0`
 
 ---
 

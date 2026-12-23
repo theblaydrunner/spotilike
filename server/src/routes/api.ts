@@ -11,10 +11,14 @@ import {
 } from '../backup.js';
 import { APP_VERSION } from '../config.js';
 import {
+  addDismissal,
+  bulkSetStagedChecked,
   clearSpotifyAuth,
   createManagedPlaylist,
   deleteManagedPlaylist,
   deletePlaylistOverride,
+  deleteStagedSuggestion,
+  deleteStagedSuggestionsByArtist,
   getAllSettings,
   getAllTracks,
   getDb,
@@ -25,12 +29,17 @@ import {
   getSetting,
   getSpotifyAuth,
   getTrackById,
+  listDismissals,
   listManagedPlaylists,
+  listStagedSuggestions,
+  removeDismissal,
   setPlaylistOverride,
   setSetting,
+  setStagedSuggestionChecked,
   updateManagedPlaylist,
   updateTrackEnrichment,
   type ManagedPlaylistRecord,
+  type StagedSuggestionRecord,
   type TrackRecord,
 } from '../db.js';
 import { testLastFmApiKey } from '../enrichment/lastfm.js';
@@ -51,9 +60,17 @@ import {
   evaluatePlaylistWithCuration,
   type PlaylistRule,
 } from '../rules/engine.js';
-import type { PlaylistCurationFilters } from '../rules/filters.js';
+import {
+  normalizeArtistSimple,
+  type PlaylistCurationFilters,
+} from '../rules/filters.js';
 import { buildPresetCatalog } from '../rules/presets.js';
 import { syncAllEnabledPlaylists, syncManagedPlaylist } from '../rules/syncPlaylists.js';
+import { generateAiPlaylistConcepts } from '../suggestions/aiCurator.js';
+import {
+  generateSuggestionsForTarget,
+  pushCheckedSuggestionsToSpotify,
+} from '../suggestions/engine.js';
 import {
   buildAuthorizeDetails,
   consumeOAuthState,
@@ -685,6 +702,137 @@ apiRouter.delete('/backup/snapshots/:filename', (req, res) => {
     return;
   }
   res.json({ ok: true });
+});
+
+// --- Multi-Source Suggestions Engine & AI Playlist Concepts (v0.5.0) ---
+
+function formatStaged(s: StagedSuggestionRecord) {
+  return {
+    id: s.id,
+    targetPlaylistId: s.target_playlist_id,
+    title: s.title,
+    artist: s.artist,
+    album: s.album,
+    canonicalFp: s.canonical_fp,
+    sources: JSON.parse(s.sources_json || '[]') as string[],
+    score: s.score,
+    popularity: s.popularity,
+    bpm: s.bpm,
+    previewUrl: s.preview_url,
+    coverUrl: s.cover_url,
+    isrc: s.isrc,
+    reason: s.reason,
+    checked: Boolean(s.checked),
+    spotifyUri: s.spotify_uri,
+    spotifyAlbum: s.spotify_album,
+    createdAt: s.created_at,
+  };
+}
+
+apiRouter.get('/suggestions/staged', (req, res) => {
+  const targetPlaylistId =
+    typeof req.query.targetPlaylistId === 'string' && req.query.targetPlaylistId.trim()
+      ? req.query.targetPlaylistId.trim()
+      : '__draft__';
+  const items = listStagedSuggestions(targetPlaylistId).map(formatStaged);
+  res.json({ targetPlaylistId, items, dismissals: listDismissals() });
+});
+
+apiRouter.post('/suggestions/generate', async (req, res) => {
+  const body = req.body as {
+    targetPlaylistId?: string;
+    seedArtist?: string;
+    sources?: { deezer?: boolean; lastfm?: boolean; ai?: boolean };
+    count?: number;
+    similarity?: number;
+    minPopularity?: number;
+  };
+
+  try {
+    const items = await generateSuggestionsForTarget({
+      targetPlaylistId: body.targetPlaylistId || '__draft__',
+      seedArtist: body.seedArtist,
+      sources: {
+        deezer: body.sources?.deezer !== false,
+        lastfm: Boolean(body.sources?.lastfm),
+        ai: Boolean(body.sources?.ai),
+      },
+      count: Number(body.count || 30),
+      similarity: Number(body.similarity ?? 50),
+      minPopularity: Number(body.minPopularity ?? 45),
+    });
+    res.json({ ok: true, items: items.map(formatStaged) });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate suggestions.' });
+  }
+});
+
+apiRouter.patch('/suggestions/staged/:id', (req, res) => {
+  setStagedSuggestionChecked(req.params.id, Boolean(req.body?.checked));
+  res.json({ ok: true });
+});
+
+apiRouter.post('/suggestions/staged/bulk-check', (req, res) => {
+  const targetPlaylistId = String(req.body?.targetPlaylistId || '__draft__');
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+  bulkSetStagedChecked(targetPlaylistId, ids, Boolean(req.body?.checked));
+  res.json({ ok: true });
+});
+
+apiRouter.post('/suggestions/dismiss', (req, res) => {
+  const kind = req.body?.kind === 'artist' ? 'artist' : 'track';
+  const id = typeof req.body?.id === 'string' ? req.body.id : '';
+  const targetPlaylistId = String(req.body?.targetPlaylistId || '__draft__');
+  const label = String(req.body?.label || '').trim();
+  const canonicalFp = String(req.body?.canonicalFp || '').trim();
+
+  if (kind === 'artist' && label) {
+    addDismissal(`artist:${normalizeArtistSimple(label)}`, 'artist', label);
+    deleteStagedSuggestionsByArtist(targetPlaylistId, label);
+  } else if (canonicalFp) {
+    addDismissal(`track:${canonicalFp}`, 'track', label || canonicalFp);
+    if (id) deleteStagedSuggestion(id);
+  }
+  res.json({ ok: true });
+});
+
+apiRouter.delete('/suggestions/dismiss/:key', (req, res) => {
+  removeDismissal(decodeURIComponent(req.params.key));
+  res.json({ ok: true });
+});
+
+apiRouter.post('/suggestions/push', async (req, res) => {
+  try {
+    const result = await pushCheckedSuggestionsToSpotify({
+      targetPlaylistId: String(req.body?.targetPlaylistId || '__draft__'),
+      newPlaylistName: typeof req.body?.newPlaylistName === 'string' ? req.body.newPlaylistName : undefined,
+      preferCanonicalAlbum: req.body?.preferCanonicalAlbum !== false,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Push to Spotify failed.' });
+  }
+});
+
+apiRouter.post('/suggestions/ai-concepts', async (req, res) => {
+  try {
+    const settings = getEnrichmentSettings();
+    const allTracks = getAllTracks();
+    const count = Math.min(10, Math.max(3, Number(req.body?.count || 6)));
+    const concepts = await generateAiPlaylistConcepts(settings.ai, allTracks, count);
+    const enrichedConcepts = concepts.map((c) => {
+      const matched = evaluatePlaylistWithCuration(
+        { category: 'combination', groups: c.groups },
+        allTracks
+      ).tracks.length;
+      return { ...c, localMatchCount: matched };
+    });
+    res.json({ ok: true, concepts: enrichedConcepts });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to generate AI playlist concepts.',
+    });
+  }
 });
 
 // --- Library Explorer ---

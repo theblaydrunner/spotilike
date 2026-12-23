@@ -7,6 +7,7 @@ import { Library } from './pages/Library';
 import { Playlists } from './pages/Playlists';
 import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
+import { Suggestions } from './pages/Suggestions';
 import { api, type AppStatus } from './lib/api';
 
 export function App() {
@@ -73,6 +74,10 @@ export function App() {
           <Route
             path="/builder"
             element={<Builder status={status} refreshStatus={refreshStatus} />}
+          />
+          <Route
+            path="/discover"
+            element={<Suggestions status={status} refreshStatus={refreshStatus} />}
           />
           <Route path="/library" element={<Library />} />
           <Route
