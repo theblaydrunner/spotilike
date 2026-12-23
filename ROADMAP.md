@@ -162,12 +162,12 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v1.5.0` — "Sonic Brain" Animated Mind Map & Radar Visualizer
+## `v1.5.0` — "Sonic Brain" Animated Mind Map & Radar Visualizer ✅
 **Goal:** Turn your entire music library into a living, interactive 60 FPS neural constellation showing how your artists, genres, moods, decades, and tracks connect.
 
-- [ ] **Interactive HTML5 Canvas Force-Directed Graph (`/brain`):** Smooth 60 FPS pan/zoom node network built directly from your SQLite library & similarity graph
-- [ ] **Two Visual Modes:**
-  - **Electric Neural Brain:** Glowing emerald/gold/sky nodes with animated synaptic energy pulses firing along connected edges
+- [x] **Interactive HTML5 Canvas Force-Directed Graph (`/brain`):** Smooth 60 FPS pan/zoom node network built directly from your SQLite library & similarity graph
+- [x] **Two Visual Modes:**
+  - **Electric Neural Brain:** Glowing emerald/violet/amber/sky nodes with animated synaptic energy pulses firing along connected edges
   - **Sonic Radar Sweep:** Rotating radar pulse illuminating clusters by Decade, Mood, or Genre
-- [ ] **Interactive Actions:** Hover any node to spotlight its connected web; click to audition 30s previews, inspect tags/play counts, or **Spawn a Live Playlist** directly from any cluster
-- [ ] Cleanup pass, docs, GitHub release `v1.5.0`
+- [x] **Interactive Actions:** Hover any node to spotlight its connected web; click to inspect tags/play counts & top tracks, or **Spawn a Live Playlist** directly from any cluster
+- [x] Cleanup pass, docs, GitHub release `v1.5.0`

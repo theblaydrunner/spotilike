@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { Analytics } from './pages/Analytics';
+import { Brain } from './pages/Brain';
 import { Builder } from './pages/Builder';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
@@ -156,6 +157,7 @@ export function App() {
             element={<Suggestions status={status} refreshStatus={refreshStatus} />}
           />
           <Route path="/radar" element={<Radar status={status} />} />
+          <Route path="/brain" element={<Brain />} />
           <Route path="/library" element={<Library />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route

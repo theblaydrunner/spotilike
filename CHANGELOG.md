@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-23
+
+### Added
+- **Sonic Brain Animated Mind Map & Radar Visualizer (`/brain`):**
+  - **60 FPS Interactive HTML5 Canvas Constellation:** Force-directed graph built directly from your SQLite library connecting Artists, Genres, Moods, Decades, and Artist-to-Artist similarity synapses.
+  - **Two Live Animated Modes:** Switch seamlessly between **Electric Neural Brain** (spring-repulsion physics + animated synaptic energy pulses firing along edges) and **Sonic Radar Sweep** (concentric rings + rotating emerald radar beam that illuminates and pings nodes on sweep).
+  - **Interactive Exploration & Curation:** Pan/zoom, drag nodes interactively, search/spotlight clusters, hover to illuminate connected webs, inspect top tracks & play counts, and **1-click Spawn Live Playlist** from any cluster (auto-filed in the `Sonic Brain` folder).
+- **1-Click Refresh Permissions in Settings (`/settings`):** Direct shortcut to re-grant updated Spotify OAuth scopes cleanly over LAN HTTP.
+- **Tests:** Added unit tests for Sonic Brain graph generation and cluster playlist spawning (`30` passing tests total).
+
 ## [1.4.0] - 2026-12-23
 
 ### Added

@@ -95,6 +95,12 @@ import {
 } from '../rules/syncPlaylists.js';
 import { getPlaylistCoverData, pushPlaylistCoverToSpotify } from '../coverArt.js';
 import { healTracks, scanLibraryHealth } from '../healer.js';
+import {
+  buildPlaylistRuleFromBrainNode,
+  buildSonicBrainGraph,
+  type BrainFocus,
+  type BrainNodeKind,
+} from '../brain.js';
 import { generateAiPlaylistConcepts } from '../suggestions/aiCurator.js';
 import {
   generateSuggestionsForTarget,
@@ -1222,6 +1228,50 @@ apiRouter.post('/set-math/push', async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to push set.' });
   }
+});
+
+apiRouter.get('/brain/graph', (req, res) => {
+  const maxArtists = Number(req.query.maxArtists || 75);
+  const focusRaw = String(req.query.focus || 'all');
+  const focus: BrainFocus =
+    focusRaw === 'genre' || focusRaw === 'mood' || focusRaw === 'decade' ? focusRaw : 'all';
+  const graph = buildSonicBrainGraph(getAllTracks(), { maxArtists, focus });
+  res.json({ ok: true, graph });
+});
+
+apiRouter.post('/brain/spawn-playlist', async (req, res) => {
+  const kind = String(req.body?.kind || '') as BrainNodeKind;
+  const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+  if (!['genre', 'mood', 'decade', 'artist'].includes(kind) || !label) {
+    res.status(400).json({ error: 'Valid node kind and label are required.' });
+    return;
+  }
+
+  const blueprint = buildPlaylistRuleFromBrainNode(kind, label);
+  const created = createManagedPlaylist({
+    id: crypto.randomUUID(),
+    name: blueprint.name,
+    description: blueprint.description,
+    category: blueprint.rule.category,
+    folder: 'Sonic Brain',
+    ruleJson: JSON.stringify(blueprint.rule),
+    filtersJson: JSON.stringify({
+      dedupAlternateVersions: true,
+      sortMode: 'interleave_artists',
+    }),
+    refreshCadence: 'live',
+  });
+
+  if (getSpotifyAuth()) {
+    try {
+      await syncManagedPlaylist(created.id);
+    } catch (err) {
+      console.error('[brain] initial spawn sync error:', err);
+    }
+  }
+
+  const refreshed = getManagedPlaylistById(created.id)!;
+  res.status(201).json({ ok: true, playlist: formatManagedPlaylist(refreshed, getAllTracks()) });
 });
 
 apiRouter.post('/healer/scan', async (req, res) => {

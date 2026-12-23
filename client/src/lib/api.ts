@@ -804,6 +804,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ pairs }),
     }),
+  getBrainGraph: (params?: { maxArtists?: number; focus?: BrainFocus }) => {
+    const qs = new URLSearchParams();
+    if (params?.maxArtists) qs.set('maxArtists', String(params.maxArtists));
+    if (params?.focus) qs.set('focus', params.focus);
+    return request<{ ok: boolean; graph: SonicBrainGraph }>(`/api/brain/graph?${qs.toString()}`);
+  },
+  spawnBrainPlaylist: (kind: BrainNodeKind, label: string) =>
+    request<{ ok: boolean; playlist: ManagedPlaylist }>('/api/brain/spawn-playlist', {
+      method: 'POST',
+      body: JSON.stringify({ kind, label }),
+    }),
 };
 
 export interface CoverPalette {
@@ -862,6 +873,51 @@ export interface LibraryHealthScanResult {
   healableCount: number;
   issues: BrokenTrackIssue[];
   scannedAt: string;
+}
+
+export type BrainNodeKind = 'genre' | 'mood' | 'decade' | 'artist';
+export type BrainFocus = 'all' | 'genre' | 'mood' | 'decade';
+
+export interface BrainSampleTrack {
+  id: string;
+  name: string;
+  artist: string;
+  albumName: string;
+  albumImageUrl: string;
+  playCount: number;
+  externalUrl: string;
+}
+
+export interface BrainNode {
+  id: string;
+  kind: BrainNodeKind;
+  label: string;
+  trackCount: number;
+  playCount: number;
+  radius: number;
+  color: string;
+  imageUrl?: string;
+  primaryTag?: string;
+  tags: string[];
+  sampleTracks: BrainSampleTrack[];
+}
+
+export interface BrainEdge {
+  source: string;
+  target: string;
+  weight: number;
+  kind: 'hub' | 'similarity';
+}
+
+export interface SonicBrainGraph {
+  nodes: BrainNode[];
+  edges: BrainEdge[];
+  stats: {
+    totalTracksAnalyzed: number;
+    artistNodes: number;
+    hubNodes: number;
+    edgeCount: number;
+  };
 }
 
 export function formatDuration(ms: number): string {
