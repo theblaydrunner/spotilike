@@ -80,7 +80,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   // Discover-style tuning sliders for Curated Presets
   const [tuneMaxTracks, setTuneMaxTracks] = useState<number>(60);
   const [tuneMaxPerArtist, setTuneMaxPerArtist] = useState<number>(3);
-  const [tuneMinPop, setTuneMinPop] = useState<number>(20);
+  const [tuneMinPop, setTuneMinPop] = useState<number>(0);
   const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
   const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');

@@ -88,7 +88,7 @@ export function buildPresetCatalog(
   const defaultArtistCap =
     tuning?.maxTracksPerArtist === undefined ? 3 : tuning.maxTracksPerArtist;
   const defaultPopFloor =
-    tuning?.minPopularity === undefined ? 20 : tuning.minPopularity;
+    tuning?.minPopularity === undefined ? 0 : tuning.minPopularity;
 
   const add = (
     key: string,
@@ -386,26 +386,20 @@ export function buildPresetCatalog(
   add(
     'yolo:underground',
     'yolo',
-    'Deep Underground Vault',
-    'Your most obscure hidden gems (Spotify popularity ≤ 35) that nobody else knows',
-    {
-      category: 'combination',
-      groups: [{ conditions: [{ field: 'max_popularity', value: '35' }] }],
-    },
+    'The Forgotten Archive',
+    'Tracks you liked over a year ago that have zero recorded plays — hidden gems waiting to return',
+    { category: 'exile_return', likedMinDaysAgo: 365, unplayedDays: 365, count: 60 },
     'live',
     { minPopularity: 0, sortMode: 'smart_shuffle' }
   );
   add(
     'yolo:mainstream_anthems',
     'yolo',
-    'Certified Mainstream Anthems',
-    'Undeniable heavy-hitter classics & chart toppers (Spotify popularity ≥ 75)',
-    {
-      category: 'combination',
-      groups: [{ conditions: [{ field: 'min_popularity', value: '75' }] }],
-    },
+    'OG Vault (Earliest Likes)',
+    'Your oldest, most foundational Liked Songs from the very beginning of your Spotify history',
+    { category: 'everything' },
     'live',
-    { minPopularity: 75, sortMode: 'popularity_desc' }
+    { minPopularity: 0, sortMode: 'added_asc' }
   );
 
   // =========================================================================
