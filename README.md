@@ -1,38 +1,88 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Spotilike — Self-Hosted Live Spotify Liked Songs Manager" width="100%" />
+  <img src="docs/assets/banner.png" alt="Spotilike Banner" width="100%" />
 </p>
 
 <p align="center">
-  <strong>Self-hosted, live-syncing Spotify Liked Songs Manager with zero paywalls, zero playlist caps, and pluggable AI metadata enrichment.</strong>
+  <img src="docs/assets/logo.svg" alt="Spotilike Logo" width="76" />
+</p>
+
+<h1 align="center">Spotilike</h1>
+
+<p align="center">
+  <strong>Self-hosted, live-syncing Spotify Liked Songs Manager &amp; Curation Studio</strong><br />
+  Unlimited smart playlists • Living &amp; Flow mixes • Multi-source discovery • Duplicate Auditor with 1-click Undo • Sonic Brain 60 FPS Visualizer • Zero subscription fees
 </p>
 
 <p align="center">
-  <a href="ROADMAP.md">Roadmap</a> •
-  <a href="CHANGELOG.md">Changelog</a> •
-  <a href="docs/SETUP_GUIDE.md">Setup Guide</a> •
-  <a href="docs/HOMELAB_DEPLOY.md">Homelab Docker Deploy</a> •
-  <a href="docs/RELEASE_PROCESS.md">Release Process</a>
+  <a href="https://github.com/theblaydrunner/spotilike/releases/latest"><img src="https://img.shields.io/github/v/release/theblaydrunner/spotilike?style=flat-square&color=10b981" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Docker-Single%20Container-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Single Container" />
+  <img src="https://img.shields.io/badge/Node-24%20LTS%20%2B%20SQLite-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node 24 + SQLite" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-slate?style=flat-square" alt="MIT License" /></a>
 </p>
 
 ---
 
-## Why Spotilike?
+## Screenshots
 
-Spotify's Liked Songs library quickly grows into thousands of tracks with no easy way to organize, share, or filter them into dynamic playlists across devices. **Spotilike** runs 24/7 in a single lightweight Docker container on your own server, watches your Liked Songs continuously, enriches every track's metadata once, and automatically keeps all your smart playlists up to date.
+### Sonic Brain — 60 FPS Animated Mind Map & Radar Visualizer
+Explore your entire Liked Songs library as a live, interactive force-directed neural constellation or rotating Sonic Radar Sweep — click any node to inspect tracks and spawn a live Spotify playlist in 1 click.
 
-### Key Highlights
-- **One-Command Docker Setup + In-App Setup Wizard:** Run `docker compose up -d`, open the UI, and connect Spotify in 4 guided steps — no manual `.env` wrestling required.
-- **Zero Artificial Limits:** Unlimited liked songs, unlimited managed playlists, no 6-month re-login lockouts.
-- **2026 Spotify API Ready:** Built for Spotify's current Web API & Development Mode rules (5-user personal allowlist + Premium account) with external metadata enrichment to replace Spotify's deprecated Audio Features.
-- **Pluggable Metadata Enrichment:** Free **MusicBrainz** (artist nationality & tags) + optional **Last.fm** (genres & moods) + optional **AI Tagger** (**Gemini**, **Claude**, **OpenAI**, or any **OpenAI-compatible / Ollama** endpoint).
-- **Full Playlist Automation:** Mood, Genre/Subgenre, Decade, Nationality, Liked-At (Month/Season/Year), Latest-N sliding windows, Daily/Weekly Randomized, Partitions with 10,000-track auto-overflow, and visual `AND`/`OR` Combination Rules.
-- **Extra Spices:** Live rule dry-run previews, optional **True Unlike Sync** per playlist, manual track pin/exclude overrides, and a Library Analytics Dashboard.
+<p align="center">
+  <img src="docs/assets/screenshots/sonic-brain.png" alt="Spotilike Sonic Brain Visualizer" width="100%" />
+</p>
+
+### Themes & Customizable Navigation Layouts
+Switch live between **6 curated themes** (*Obsidian Emerald*, *Frosted Glass*, *Midnight Violet*, *OLED Pure Black*, *Warm Vinyl*, and *Clean Light*) and **4 navigation modes** (*Top Bar*, *Resizable Left Sidebar*, *Collapsed Icon Rail*, and *Zen Auto-Hide*).
+
+| Frosted Glass + Left Sidebar | Clean Light Mode + Left Sidebar |
+| :---: | :---: |
+| ![Frosted Glass Theme](docs/assets/screenshots/glass-sidebar.png) | ![Clean Light Theme](docs/assets/screenshots/light-mode.png) |
+
+| Dashboard & Live Sync | Managed Playlists Hub |
+| :---: | :---: |
+| ![Dashboard](docs/assets/screenshots/dashboard.png) | ![Playlists Hub](docs/assets/screenshots/playlists.png) |
+
+| Library Analytics, Duplicate Auditor & Track Healer |
+| :---: |
+| ![Library Analytics](docs/assets/screenshots/analytics.png) |
 
 ---
 
-## Quickstart (Copy-Paste Docker Compose / Portainer)
+## Complete Feature Outlay
 
-No cloning required — copy this block into a `docker-compose.yml` file (or paste it straight into **Portainer → Stacks**):
+### 1. Live-Syncing Automated Playlists Hub (`/playlists` & `/builder`)
+- **110+ 1-Click Presets:** Auto-updating playlists across **Mood**, **Genre (37+)**, **Decade**, **Artist Nationality (35+)**, **Liked-At** (Month/Season/Year), **Latest N**, **Randomized**, and **Everything/Partitions** — with automatic **10,000-track overflow**.
+- **Visual `AND`/`OR` Rule Builder:** Combine any fields (`genre`, `mood`, `decade`, `nationality`, `artist`, `liked_year`, `vibe`, `min_plays`, `max_plays`) with `IS` / `IS NOT` negation and instant **Live Dry-Run Preview**.
+- **Curation & Dedup Filters:** Canonical album deduplication, toggleable *Exclude Live / Acoustic / Remix / Skits*, *Max Tracks per Artist*, *Interleaved Artists*, and per-playlist **Pin / Exclude** track overrides.
+- **Living & Flow Mixes:**
+  - **Spotilike Now (4x/Day Daylist):** Rewrites itself automatically at `07:00`, `12:00`, `17:00`, and `22:00`.
+  - **Exile & Return** (forgotten gems that rotate out once played) & **Unplayed Vault**.
+  - **Anti-Fatigue True Shuffle**, **Energy Ramp-Up**, and **Energy Bell Curve** sequencing.
+- **Designer Cover Art Studio:** Render cohesive 600×600 dark-mode covers (`2×2 Collage`, `Minimalist`, or `Vinyl Glow`) with 6 mood palettes and push directly to Spotify (`PUT /v1/playlists/{id}/images`).
+- **Folder Organization:** Global Spotify naming prefix (`[SL] `, `⚡ `, or custom) with 1-click bulk rename of existing playlists + in-app folder grouping.
+
+### 2. Multi-Source Discovery, Radar & Set-Math (`/discover` & `/radar`)
+- **Multi-Source Suggestions Engine:** Blend free zero-key **Deezer** (with 30s audio previews), free zero-key **ListenBrainz**, optional **Last.fm**, and optional **AI Curators** (Gemini, Claude, OpenAI, Ollama) with consensus scoring, tuning sliders, core genre filters, pagination, and **Canonical Studio Album** resolution.
+- **Rotating Playlist Auto-Archiver:** Automatically snapshot Discover Weekly, Release Radar, or Daylist into permanent Spotify archive playlists on a daily or weekly schedule.
+- **Album Completionist Radar:** Spots studio albums where you've already liked 3+ tracks and surfaces the missing deep cuts with 30s previews and 1-click Like.
+- **Playlist Set-Math Lab:** Compute `A − B`, `A ∩ B`, `B − A`, and `A ∪ B` across your playlists and push results straight to Spotify.
+
+### 3. Analytics, Play Counts, Deduplicator & Track Healer (`/analytics` & `/library`)
+- **24/7 Personal Play-Count Tracker:** Background polling of Spotify Recently Played every 20 minutes + **Spotify Extended Streaming History JSON** uploader to backfill lifetime play counts.
+- **Duplicate Edition Auditor + History & Undo:** Groups alternate Deluxe/Remaster/Compilation editions side-by-side with **Date Added**, **OG Liked** badge, personal **Play Count**, and **Officialness Score**. Includes a dedicated **History & Undo** log to re-like and restore any cleaned track in 1 click.
+- **Greyed-Out & Relinked Track Healer:** Scans your library against Spotify's live market catalog and swaps unavailable or silently relinked tracks for playable canonical studio editions.
+- **Orphan Likes Inbox & Inline Tagging (`/library`):** Isolate Liked Songs not yet matched by any playlist, edit genres/moods/nationality inline, or re-enrich single tracks.
+
+### 4. Zero-Bloat Self-Hosted Architecture
+- **Single Docker Container:** Node 24 LTS + built-in `node:sqlite` (WAL mode) — no separate database container, zero native C++ build dependencies, multi-arch `amd64` / `arm64`.
+- **4-Step In-App Setup Wizard:** Works over HTTPS or plain LAN HTTP (`192.168.x.x`) with Spotify's 2026 loopback OAuth flow.
+- **Full Backup & Restore + Passcode Lock:** Export/import complete JSON backups, manage named server snapshots, and optionally lock the UI behind a salted `scrypt` passcode.
+
+---
+
+## Quick Start (Docker Compose)
+
+Create a `docker-compose.yml` file anywhere on your homelab or server:
 
 ```yaml
 services:
@@ -44,43 +94,40 @@ services:
       - "8788:3000"
     volumes:
       - ./data:/app/data
+    environment:
+      - TZ=UTC
 ```
 
-Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTTPS reverse-proxy domain) and follow the **in-app Setup Wizard**.
+Start it up:
 
-> See [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) for creating your free Spotify Developer App and [docs/HOMELAB_DEPLOY.md](docs/HOMELAB_DEPLOY.md) for reverse-proxy / HTTPS homelab setups.
+```bash
+docker compose up -d
+```
 
----
-
-## Release Roadmap
-
-| Version | Focus | Status |
-| :--- | :--- | :--- |
-| **`v0.1.0`** | Foundation, Branding, Setup Wizard, Live Liked Songs Sync, Library Explorer & Docker | ✅ Released |
-| **`v0.2.0`** | Metadata Enrichment Pipeline (MusicBrainz + Last.fm + Pluggable AI Tagger) | ✅ Released |
-| **`v0.3.0`** | Core Playlist Engine (All Categories, Live Playlist Sync, Overflow, Unlike Sync) | ✅ Released |
-| **`v0.4.0`** | Combination Rule Builder, Live Dry-Run, Variant/Dedup Filters, Overrides & Backups | ✅ Released |
-| **`v0.5.0`** | **Multi-Source Suggestions Engine** (Deezer + Last.fm + AI, Sliders, 30s Previews & AI Playlists) | ✅ Released |
-| **`v0.6.0`** | **Duplicate/Edition Auditor**, Library Analytics Dashboard & Discover/Hub Polish | ✅ Released |
-| **`v1.0.0`** | **Production Release:** iTunes Genres, ListenBrainz Similarity, Passcode Lock & Mobile Polish | ✅ Released |
-| **`v1.1.0`** | **Personal Play Counts:** 24/7 Play-History Poller, Streaming History Importer & Play-Count Dedup/Filters | ✅ Released |
-| **`v1.2.0`** | **Living Playlists & Flow:** Exile & Return, Unplayed Vault, 4x/Day Dayparting, True Smart Shuffle & Energy Curves | ✅ Released |
-| **`v1.3.0`** | **Radar & Set Math:** Daylist/Discover Archiver, Album Completionist Radar, Orphan Likes & Venn/Subtract | ✅ Released |
-| **`v1.4.0`** | **Visual Polish & Self-Healing:** Auto-Generated Spotify Cover Art & Greyed-Out Track Healer | Next Up |
-| **`v1.5.0`** | **"Sonic Brain" Mind Map:** Animated 60 FPS Electric Neural Graph & Radar Visualizer | Planned |
-
-Full milestone details live in [ROADMAP.md](ROADMAP.md).
+Then open **`http://<your-server-ip>:8788`** in your browser — the built-in **Setup Wizard** walks you through creating a free Spotify Developer App, entering your Client ID & Secret, connecting Spotify, and syncing your Liked Songs.
 
 ---
 
-## Architecture
+## Documentation
 
-- **Single Container:** Node.js 24 LTS + Express + React (Vite + Tailwind CSS) + built-in SQLite (`node:sqlite` in WAL mode).
-- **Persistent Volume:** All tokens, cached track metadata, playlist rules, and sync logs live cleanly in `/app/data/spotilike.db`.
-- **Background Worker:** Lightweight incremental polling (`GET /me/tracks`, stopping at the first already-known track — typically 1 API call per cycle) + automatic OAuth token refresh.
+- [Setup Guide](docs/SETUP_GUIDE.md) — Spotify Developer App setup & LAN HTTP / HTTPS OAuth
+- [Homelab Deployment](docs/HOMELAB_DEPLOY.md) — Docker Compose, persistent SQLite, reverse proxies & upgrades
+- [Enrichment Guide](docs/ENRICHMENT_GUIDE.md) — MusicBrainz, iTunes, Last.fm & AI Tagger (Gemini / Claude / OpenAI / Ollama)
+- [Playlist Rules](docs/PLAYLIST_RULES.md) — All 110+ presets, 10k overflow & True Unlike Sync
+- [Rule Builder & Backups](docs/RULE_BUILDER_AND_BACKUPS.md) — Combination rules, curation filters & backup snapshots
+- [Suggestions Engine](docs/SUGGESTIONS_ENGINE.md) — Multi-source discovery, staging & Canonical Studio Album resolution
+- [Roadmap](ROADMAP.md) & [Changelog](CHANGELOG.md)
 
 ---
+
+## Local Development
+
+```bash
+npm run install:all
+npm run test
+npm run build
+```
 
 ## License
 
-MIT
+[MIT](LICENSE)

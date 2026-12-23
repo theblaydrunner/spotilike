@@ -166,7 +166,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       : []),
   ];
 
-  const renderNavLinks = (compact = false, onClick?: () => void) =>
+  const renderNavLinks = (compact = false, onClick?: () => void, topbar = false) =>
     items.map((item) => {
       const Icon = item.icon;
       return (
@@ -177,14 +177,20 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
           title={compact ? `${item.label} — ${item.tip}` : item.tip}
           onClick={onClick}
           className={({ isActive }) =>
-            `flex items-center ${compact ? 'justify-center px-2.5' : 'gap-2.5 px-3'} rounded-lg py-2 text-sm font-medium transition-colors ${
+            `flex items-center whitespace-nowrap shrink-0 ${
+              compact
+                ? 'justify-center px-2.5 py-2 text-sm'
+                : topbar
+                ? 'gap-1.5 px-2.5 py-1.5 text-xs'
+                : 'gap-2.5 px-3 py-2 text-sm'
+            } rounded-lg font-medium transition-colors ${
               isActive
                 ? 'bg-slate-800/90 text-white border border-slate-700/80'
                 : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
             }`
           }
         >
-          <Icon className={`h-4 w-4 shrink-0 ${item.iconClass}`} />
+          <Icon className={`${topbar ? 'h-3.5 w-3.5' : 'h-4 w-4'} shrink-0 ${item.iconClass}`} />
           {!compact && <span className="truncate">{item.label}</span>}
         </NavLink>
       );
@@ -281,41 +287,41 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       {/* --- MODE 1: TOP BAR --- */}
       {navLayout === 'topbar' && (
         <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0B0E14]/90 backdrop-blur">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-4">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen((o) => !o)}
                 aria-label="Toggle navigation menu"
-                className="rounded-lg border border-slate-800 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden cursor-pointer"
+                className="rounded-lg border border-slate-800 p-1.5 text-slate-300 hover:bg-slate-800 xl:hidden cursor-pointer shrink-0"
               >
                 {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
               </button>
 
-              <Link to="/" className="flex items-center gap-2.5 group">
+              <Link to="/" className="flex items-center gap-2 shrink-0 group">
                 <img
                   src="/favicon.svg"
                   alt="Spotilike"
-                  className="h-8 w-8 rounded-lg shadow-md shadow-emerald-500/10"
+                  className="h-7 w-7 rounded-lg shadow-md shadow-emerald-500/10"
                 />
-                <div className="flex items-baseline gap-2">
-                  <span className="text-lg font-semibold tracking-tight text-white">spotilike</span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-base font-semibold tracking-tight text-white">spotilike</span>
                   <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
-                    v{status?.version || '1.6.0'}
+                    v{status?.version || '1.7.0'}
                   </span>
                 </div>
               </Link>
 
-              <nav className="hidden lg:flex items-center gap-1">{renderNavLinks(false)}</nav>
+              <nav className="hidden xl:flex items-center gap-0.5">{renderNavLinks(false, undefined, true)}</nav>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {status?.spotifyConnected ? (
                 <>
                   <button
                     onClick={onSyncNow}
                     disabled={syncing}
-                    className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
                     {syncing
@@ -324,7 +330,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                         })`
                       : 'Live Sync'}
                   </button>
-                  <div className="hidden sm:flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1 text-xs text-slate-300">
+                  <div className="hidden 2xl:flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1 text-xs text-slate-300">
                     {status.user?.avatarUrl ? (
                       <img
                         src={status.user.avatarUrl}
@@ -340,7 +346,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
               ) : (
                 <Link
                   to="/setup"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Connect Spotify
@@ -370,7 +376,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
           </div>
 
           {mobileOpen && (
-            <nav className="border-t border-slate-800/80 bg-[#0F141E] px-4 py-3 space-y-1 lg:hidden">
+            <nav className="border-t border-slate-800/80 bg-[#0F141E] px-4 py-3 space-y-1 xl:hidden">
               {renderNavLinks(false, () => setMobileOpen(false))}
             </nav>
           )}
