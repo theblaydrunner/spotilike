@@ -313,10 +313,26 @@ apiRouter.post('/auth/complete-manual', async (req, res) => {
     return;
   }
 
-  const pending = consumeOAuthState(state);
-  if (!code || !pending) {
+  if (raw.includes('accounts.spotify.com')) {
     res.status(400).json({
-      error: 'Invalid or expired OAuth state. Click "Open Spotify Login" again and paste the fresh redirect URL.',
+      error:
+        'That is the Spotify login page URL (accounts.spotify.com), not the callback URL. Click "Agree" on Spotify first — wait until the address bar changes to http://127.0.0.1:8788/api/auth/callback?code=... (even if the page says Unable to connect), then paste THAT URL here.',
+    });
+    return;
+  }
+
+  if (!code) {
+    res.status(400).json({
+      error:
+        'No "code=" parameter found in that URL. Make sure you clicked "Agree" on Spotify and copied the full http://127.0.0.1:.../api/auth/callback?code=... URL.',
+    });
+    return;
+  }
+
+  const pending = consumeOAuthState(state);
+  if (!pending) {
+    res.status(400).json({
+      error: 'Invalid or expired OAuth state. Click "Save & Open Spotify Login" again and paste the fresh callback URL.',
     });
     return;
   }
