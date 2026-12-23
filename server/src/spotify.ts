@@ -455,23 +455,51 @@ export async function replaceSpotifyPlaylistTracks(
   }
 }
 
+function toTrackUri(idOrUri: string): string {
+  return idOrUri.startsWith('spotify:track:') ? idOrUri : `spotify:track:${idOrUri}`;
+}
+
 export async function saveTracksToLikedSongs(trackIds: string[]): Promise<void> {
-  for (let i = 0; i < trackIds.length; i += 50) {
-    const batch = trackIds.slice(i, i + 50);
-    await spotifyFetch('/me/tracks', {
-      method: 'PUT',
-      body: JSON.stringify({ ids: batch }),
-    });
+  // Spotify 2026 Web API: unified PUT /v1/me/library?uris=... (max 40 URIs per request)
+  for (let i = 0; i < trackIds.length; i += 40) {
+    const batch = trackIds.slice(i, i + 40);
+    const uris = batch.map(toTrackUri).join(',');
+    try {
+      await spotifyFetch(`/me/library?uris=${encodeURIComponent(uris)}`, {
+        method: 'PUT',
+      });
+    } catch (err) {
+      if (err instanceof Error && /Spotify API 404/.test(err.message)) {
+        await spotifyFetch('/me/tracks', {
+          method: 'PUT',
+          body: JSON.stringify({ ids: batch }),
+        });
+      } else {
+        throw err;
+      }
+    }
   }
 }
 
 export async function removeTracksFromLikedSongs(trackIds: string[]): Promise<void> {
-  for (let i = 0; i < trackIds.length; i += 50) {
-    const batch = trackIds.slice(i, i + 50);
-    await spotifyFetch('/me/tracks', {
-      method: 'DELETE',
-      body: JSON.stringify({ ids: batch }),
-    });
+  // Spotify 2026 Web API: unified DELETE /v1/me/library?uris=... (max 40 URIs per request)
+  for (let i = 0; i < trackIds.length; i += 40) {
+    const batch = trackIds.slice(i, i + 40);
+    const uris = batch.map(toTrackUri).join(',');
+    try {
+      await spotifyFetch(`/me/library?uris=${encodeURIComponent(uris)}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      if (err instanceof Error && /Spotify API 404/.test(err.message)) {
+        await spotifyFetch('/me/tracks', {
+          method: 'DELETE',
+          body: JSON.stringify({ ids: batch }),
+        });
+      } else {
+        throw err;
+      }
+    }
   }
 }
 

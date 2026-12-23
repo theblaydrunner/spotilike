@@ -389,7 +389,7 @@ export function Analytics() {
             </div>
           </div>
         </div>
-      ) : (
+      ) : tab === 'auditor' ? (
         /* DUPLICATE & ALTERNATE EDITION AUDITOR TAB */
         <div className="space-y-4">
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 text-xs text-slate-300 sm:flex-row sm:items-center">
@@ -534,7 +534,7 @@ export function Analytics() {
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {tab === 'healer' && (
         <div className="space-y-4">
