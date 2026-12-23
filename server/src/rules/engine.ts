@@ -24,7 +24,9 @@ export type ComboConditionField =
   | 'nationality'
   | 'artist'
   | 'liked_year'
-  | 'vibe';
+  | 'vibe'
+  | 'min_plays'
+  | 'max_plays';
 
 export interface ComboCondition {
   field: ComboConditionField;
@@ -148,6 +150,16 @@ function trackMatchesCondition(track: TrackRecord, cond: ComboCondition): boolea
     case 'liked_year': {
       const yr = Number(val);
       matched = Number.isFinite(yr) && new Date(track.added_at).getUTCFullYear() === yr;
+      break;
+    }
+    case 'min_plays': {
+      const minP = Number(val);
+      matched = Number.isFinite(minP) && (track.play_count || 0) >= minP;
+      break;
+    }
+    case 'max_plays': {
+      const maxP = Number(val);
+      matched = Number.isFinite(maxP) && (track.play_count || 0) <= maxP;
       break;
     }
   }

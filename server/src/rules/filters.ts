@@ -6,10 +6,13 @@ export type PlaylistSortMode =
   | 'year_desc'
   | 'year_asc'
   | 'popularity_desc'
+  | 'plays_desc'
+  | 'plays_asc'
   | 'interleave_artists';
 
 export interface PlaylistCurationFilters {
   dedupAlternateVersions?: boolean;
+  dedupPreference?: 'officialness' | 'most_played';
   excludeLive?: boolean;
   excludeAcoustic?: boolean;
   excludeRemix?: boolean;
@@ -172,8 +175,18 @@ export function applyCurationFilters(
 
   // 2. Canonical alternate-version deduplication ("Master of Puppets" fix)
   if (filters.dedupAlternateVersions) {
+    const preferPlays = filters.dedupPreference === 'most_played';
     const bestByFp = new Map<string, TrackRecord>();
     const order: string[] = [];
+
+    const isBetter = (candidate: TrackRecord, existing: TrackRecord): boolean => {
+      if (preferPlays) {
+        const cPlays = candidate.play_count || 0;
+        const ePlays = existing.play_count || 0;
+        if (cPlays !== ePlays) return cPlays > ePlays;
+      }
+      return scoreTrackOfficialness(candidate) > scoreTrackOfficialness(existing);
+    };
 
     for (const t of current) {
       const fp = canonicalTrackFingerprint(t);
@@ -181,7 +194,7 @@ export function applyCurationFilters(
       if (!existing) {
         bestByFp.set(fp, t);
         order.push(fp);
-      } else if (scoreTrackOfficialness(t) > scoreTrackOfficialness(existing)) {
+      } else if (isBetter(t, existing)) {
         bestByFp.set(fp, t);
       }
     }
@@ -203,6 +216,10 @@ export function applyCurationFilters(
     current.sort((a, b) => (a.release_year || 9999) - (b.release_year || 9999));
   } else if (sortMode === 'popularity_desc') {
     current.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  } else if (sortMode === 'plays_desc') {
+    current.sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
+  } else if (sortMode === 'plays_asc') {
+    current.sort((a, b) => (a.play_count || 0) - (b.play_count || 0));
   }
 
   // 4. Max tracks per artist cap

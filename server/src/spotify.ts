@@ -9,6 +9,7 @@ const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 export const SPOTIFY_SCOPES = [
   'user-library-read',
   'user-library-modify',
+  'user-read-recently-played',
   'user-read-email',
   'user-read-private',
   'playlist-read-private',
@@ -465,4 +466,20 @@ export async function removeTracksFromLikedSongs(trackIds: string[]): Promise<vo
       body: JSON.stringify({ ids: batch }),
     });
   }
+}
+
+export interface SpotifyRecentlyPlayedItem {
+  played_at: string;
+  track: {
+    id: string | null;
+    name: string;
+    duration_ms: number;
+  } | null;
+}
+
+export async function fetchRecentlyPlayed(limit = 50): Promise<SpotifyRecentlyPlayedItem[]> {
+  const res = await spotifyFetch<{ items?: SpotifyRecentlyPlayedItem[] }>(
+    `/me/player/recently-played?limit=${Math.min(50, Math.max(1, limit))}`
+  );
+  return res.items || [];
 }

@@ -19,7 +19,9 @@ export type ComboConditionField =
   | 'nationality'
   | 'artist'
   | 'liked_year'
-  | 'vibe';
+  | 'vibe'
+  | 'min_plays'
+  | 'max_plays';
 
 export interface ComboCondition {
   field: ComboConditionField;
@@ -37,10 +39,13 @@ export type PlaylistSortMode =
   | 'year_desc'
   | 'year_asc'
   | 'popularity_desc'
+  | 'plays_desc'
+  | 'plays_asc'
   | 'interleave_artists';
 
 export interface PlaylistCurationFilters {
   dedupAlternateVersions?: boolean;
+  dedupPreference?: 'officialness' | 'most_played';
   excludeLive?: boolean;
   excludeAcoustic?: boolean;
   excludeRemix?: boolean;
@@ -133,6 +138,7 @@ export interface LibraryAnalytics {
   enrichedCount: number;
   enrichmentPct: number;
   totalHours: number;
+  totalTrackedPlays: number;
   uniqueArtists: number;
   duplicateClusterCount: number;
   extraDuplicateTracks: number;
@@ -141,6 +147,7 @@ export interface LibraryAnalytics {
   topMoods: Array<{ label: string; count: number }>;
   topNationalities: Array<{ label: string; count: number }>;
   topArtists: Array<{ label: string; count: number }>;
+  topPlayedTracks: Array<{ label: string; count: number }>;
   monthlyVelocity: Array<{ month: string; count: number }>;
 }
 
@@ -157,6 +164,8 @@ export interface DuplicateCluster {
     albumImageUrl: string;
     releaseYear: number | null;
     popularity: number;
+    playCount: number;
+    lastPlayedAt: string | null;
     addedAt: string;
     externalUrl: string;
     officialnessScore: number;
@@ -285,6 +294,8 @@ export interface LibraryTrack {
   enrichmentSources: string[];
   enrichmentError: string | null;
   manualOverride: boolean;
+  playCount: number;
+  lastPlayedAt: string | null;
 }
 
 export interface LibraryResponse {
@@ -544,8 +555,24 @@ export const api = {
     }),
   getAnalytics: () =>
     request<{ analytics: LibraryAnalytics; recentLogs: SyncLog[] }>('/api/analytics'),
-  getDuplicateClusters: () =>
-    request<{ totalClusters: number; clusters: DuplicateCluster[] }>('/api/auditor/duplicates'),
+  getDuplicateClusters: (prefer: 'officialness' | 'most_played' = 'officialness') =>
+    request<{ prefer: string; totalClusters: number; clusters: DuplicateCluster[] }>(
+      `/api/auditor/duplicates?prefer=${prefer}`
+    ),
+  pollRecentlyPlayed: () =>
+    request<{ ok: boolean; scanned: number; recorded: number }>('/api/play-history/poll', {
+      method: 'POST',
+    }),
+  importStreamingHistory: (entries: unknown[], minMsPlayed = 30_000) =>
+    request<{
+      ok: boolean;
+      totalEntries: number;
+      matchedToLibrary: number;
+      newPlaysRecorded: number;
+    }>('/api/play-history/import', {
+      method: 'POST',
+      body: JSON.stringify({ entries, minMsPlayed }),
+    }),
   consolidateDuplicates: (removeTrackIds: string[], alsoUnlikeOnSpotify = true) =>
     request<{ ok: boolean; removedCount: number }>('/api/auditor/consolidate', {
       method: 'POST',

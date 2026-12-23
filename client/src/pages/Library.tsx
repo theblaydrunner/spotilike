@@ -190,6 +190,8 @@ export function Library() {
           >
             <option value="added_desc">Recently Liked</option>
             <option value="added_asc">Oldest Liked</option>
+            <option value="plays_desc">Most Played</option>
+            <option value="plays_asc">Least Played</option>
             <option value="year_desc">Release Year (Newest)</option>
             <option value="year_asc">Release Year (Oldest)</option>
             <option value="title_asc">Title (A–Z)</option>
@@ -243,6 +245,7 @@ export function Library() {
                 <th className="px-4 py-3">Track</th>
                 <th className="px-4 py-3">Enriched Tags</th>
                 <th className="hidden sm:table-cell px-4 py-3">Decade / Origin</th>
+                <th className="hidden md:table-cell px-4 py-3 text-right">Plays</th>
                 <th className="hidden md:table-cell px-4 py-3 text-right">Time</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -332,6 +335,10 @@ export function Library() {
                           </span>
                         )}
                       </div>
+                    </td>
+
+                    <td className="hidden md:table-cell px-4 py-3 text-right font-mono text-xs text-emerald-300">
+                      {t.playCount > 0 ? t.playCount : <span className="text-slate-600">0</span>}
                     </td>
 
                     <td className="hidden md:table-cell px-4 py-3 text-right font-mono text-xs text-slate-400">

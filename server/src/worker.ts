@@ -5,11 +5,13 @@ import {
   getEnrichmentSettings,
   runEnrichmentBatch,
 } from './enrichment/pipeline.js';
+import { pollRecentlyPlayedTracks } from './playHistory.js';
 import { syncAllEnabledPlaylists } from './rules/syncPlaylists.js';
 import { getLiveSyncState, runLikedSongsSync } from './sync.js';
 
 let syncTask: ScheduledTask | null = null;
 let enrichmentTask: ScheduledTask | null = null;
+let playHistoryTask: ScheduledTask | null = null;
 let dailyPlaylistTask: ScheduledTask | null = null;
 let weeklyPlaylistTask: ScheduledTask | null = null;
 
@@ -21,11 +23,12 @@ export function getSyncIntervalMinutes(): number {
 }
 
 export function startSyncWorker(): void {
-  for (const t of [syncTask, enrichmentTask, dailyPlaylistTask, weeklyPlaylistTask]) {
+  for (const t of [syncTask, enrichmentTask, playHistoryTask, dailyPlaylistTask, weeklyPlaylistTask]) {
     if (t) t.stop();
   }
   syncTask = null;
   enrichmentTask = null;
+  playHistoryTask = null;
   dailyPlaylistTask = null;
   weeklyPlaylistTask = null;
 
@@ -54,6 +57,16 @@ export function startSyncWorker(): void {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[worker] enrichment sweep failed: ${msg}`);
+    }
+  });
+
+  // Poll Spotify recently-played every 20 minutes to build personal play counts
+  playHistoryTask = cron.schedule('*/20 * * * *', async () => {
+    if (!getSpotifyAuth()) return;
+    try {
+      await pollRecentlyPlayedTracks();
+    } catch {
+      // Silently ignore if token lacks user-read-recently-played scope until reconnect
     }
   });
 

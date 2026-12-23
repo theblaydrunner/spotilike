@@ -17,6 +17,8 @@ export interface DuplicateCluster {
     albumImageUrl: string;
     releaseYear: number | null;
     popularity: number;
+    playCount: number;
+    lastPlayedAt: string | null;
     addedAt: string;
     externalUrl: string;
     officialnessScore: number;
@@ -24,7 +26,10 @@ export interface DuplicateCluster {
   }>;
 }
 
-export function findDuplicateEditionClusters(allTracks: TrackRecord[]): DuplicateCluster[] {
+export function findDuplicateEditionClusters(
+  allTracks: TrackRecord[],
+  prefer: 'officialness' | 'most_played' = 'officialness'
+): DuplicateCluster[] {
   const groups = new Map<string, TrackRecord[]>();
   for (const t of allTracks) {
     const fp = canonicalTrackFingerprint(t);
@@ -43,7 +48,13 @@ export function findDuplicateEditionClusters(allTracks: TrackRecord[]): Duplicat
         track: t,
         score: scoreTrackOfficialness(t),
       }))
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => {
+        if (prefer === 'most_played') {
+          const diff = (b.track.play_count || 0) - (a.track.play_count || 0);
+          if (diff !== 0) return diff;
+        }
+        return b.score - a.score;
+      });
 
     const bestId = scored[0].track.id;
     clusters.push({
@@ -59,6 +70,8 @@ export function findDuplicateEditionClusters(allTracks: TrackRecord[]): Duplicat
         albumImageUrl: track.album_image_url,
         releaseYear: track.release_year,
         popularity: track.popularity,
+        playCount: track.play_count || 0,
+        lastPlayedAt: track.last_played_at || null,
         addedAt: track.added_at,
         externalUrl: track.external_url,
         officialnessScore: score,
@@ -80,9 +93,11 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
 
   let totalDurationMs = 0;
   let enrichedCount = 0;
+  let totalTrackedPlays = 0;
 
   for (const t of allTracks) {
     totalDurationMs += t.duration_ms || 0;
+    totalTrackedPlays += t.play_count || 0;
     if (t.enriched_at) enrichedCount += 1;
 
     if (t.decade) decades.set(t.decade, (decades.get(t.decade) || 0) + 1);
@@ -123,11 +138,18 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     0
   );
 
+  const topPlayedTracks = [...allTracks]
+    .filter((t) => (t.play_count || 0) > 0)
+    .sort((a, b) => (b.play_count || 0) - (a.play_count || 0))
+    .slice(0, 15)
+    .map((t) => ({ label: `${t.name} — ${t.primary_artist}`, count: t.play_count || 0 }));
+
   return {
     totalTracks: allTracks.length,
     enrichedCount,
     enrichmentPct: allTracks.length > 0 ? Math.round((enrichedCount / allTracks.length) * 100) : 0,
     totalHours: Math.round((totalDurationMs / 3_600_000) * 10) / 10,
+    totalTrackedPlays,
     uniqueArtists: artists.size,
     duplicateClusterCount: duplicateClusters.length,
     extraDuplicateTracks,
@@ -136,6 +158,7 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     topMoods: toSorted(moods, 10),
     topNationalities: toSorted(nationalities, 15),
     topArtists: toSorted(artists, 15),
+    topPlayedTracks,
     monthlyVelocity: velocitySorted,
   };
 }

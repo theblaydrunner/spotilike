@@ -39,6 +39,8 @@ export interface TrackRecord {
   enrichment_sources_json: string;
   enrichment_error: string | null;
   manual_override: number;
+  play_count: number;
+  last_played_at: string | null;
 }
 
 export interface ArtistCacheRecord {
@@ -274,14 +276,26 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_staged_target ON staged_suggestions(target_playlist_id);
+
+    CREATE TABLE IF NOT EXISTS play_history (
+      track_id TEXT NOT NULL,
+      played_at TEXT NOT NULL,
+      ms_played INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'spotify_recent',
+      PRIMARY KEY (track_id, played_at)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_play_history_track ON play_history(track_id);
   `);
 
-  // Safe v0.1.0 -> v0.4.0 migrations for existing databases
+  // Safe v0.1.0 -> v1.1.0 migrations for existing databases
   ensureColumn(db, 'tracks', 'subgenres_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'vibes_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'enrichment_sources_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'enrichment_error', 'TEXT');
   ensureColumn(db, 'tracks', 'manual_override', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'tracks', 'play_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'tracks', 'last_played_at', 'TEXT');
   ensureColumn(db, 'managed_playlists', 'filters_json', "TEXT NOT NULL DEFAULT '{}'");
 }
 
@@ -373,6 +387,8 @@ export function upsertTrack(
     | 'enrichment_sources_json'
     | 'enrichment_error'
     | 'manual_override'
+    | 'play_count'
+    | 'last_played_at'
   >,
   db = getDb()
 ): boolean {
@@ -868,4 +884,44 @@ export function deleteStagedSuggestionsByArtist(
   db.prepare(
     'DELETE FROM staged_suggestions WHERE target_playlist_id = ? AND LOWER(artist) = LOWER(?)'
   ).run(targetPlaylistId, artistName);
+}
+
+// --- Play-History & Play-Count Helpers (v1.1.0) ---
+
+export function recordPlayEvent(
+  trackId: string,
+  playedAt: string,
+  msPlayed = 0,
+  source = 'spotify_recent',
+  db = getDb()
+): boolean {
+  const res = db
+    .prepare(
+      `INSERT INTO play_history (track_id, played_at, ms_played, source)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(track_id, played_at) DO NOTHING`
+    )
+    .run(trackId, playedAt, msPlayed, source);
+
+  if (Number(res.changes) > 0) {
+    db.prepare(
+      `UPDATE tracks
+       SET play_count = play_count + 1,
+           last_played_at = CASE
+             WHEN last_played_at IS NULL OR ? > last_played_at THEN ?
+             ELSE last_played_at
+           END
+       WHERE id = ?`
+    ).run(playedAt, playedAt, trackId);
+    return true;
+  }
+  return false;
+}
+
+export function recomputeTrackPlayCounts(db = getDb()): void {
+  db.exec(`
+    UPDATE tracks
+    SET play_count = COALESCE((SELECT COUNT(*) FROM play_history WHERE play_history.track_id = tracks.id), 0),
+        last_played_at = (SELECT MAX(played_at) FROM play_history WHERE play_history.track_id = tracks.id);
+  `);
 }

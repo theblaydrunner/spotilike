@@ -3,6 +3,15 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-23
+
+### Added
+- **24/7 Personal Play-Count Tracker (`server/src/playHistory.ts`):** Background worker polls Spotify `GET /v1/me/player/recently-played` every 20 minutes (with `user-read-recently-played` scope) and deduplicates every `(track_id, played_at)` listen into `play_history` + `tracks.play_count`.
+- **Spotify Extended Streaming History Importer (`/settings`):** Upload one or multiple `Streaming_History_Audio_*.json` files from Spotify Privacy Settings to backfill lifetime play counts (automatically ignoring skips `< 30s`).
+- **Play Counts in Duplicate Auditor (`/analytics`):** Every duplicate edition now displays its personal play count side-by-side, with a toggle to recommend by **Prefer Studio Album** vs **Prefer Most Played**.
+- **Play-Count Filters, Sorts & Dedup (`/builder`, `/library`, `/analytics`):** Added `Min Play Count` and `Max Play Count` rule conditions, `Most Played` / `Least Played` sorting, `Dedup Edition Priority` (*Original Studio Album* vs *Most Played*), a `Plays` column in Library Explorer, and a **Most Played Tracks** chart in Analytics.
+- **Tests:** Added unit tests covering play-event deduplication, Extended Streaming History import, and play-count dedup/rules (`19` passing tests total).
+
 ## [1.0.0] - 2026-12-23
 
 ### Added

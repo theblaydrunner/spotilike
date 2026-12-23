@@ -70,6 +70,11 @@ import {
 } from '../enrichment/pipeline.js';
 import { uniqueStrings } from '../enrichment/taxonomy.js';
 import {
+  importSpotifyStreamingHistory,
+  pollRecentlyPlayedTracks,
+  type RawSpotifyHistoryEntry,
+} from '../playHistory.js';
+import {
   evaluatePlaylistWithCuration,
   type PlaylistRule,
 } from '../rules/engine.js';
@@ -165,6 +170,8 @@ function formatTrackRow(r: TrackRecord) {
     enrichmentSources: JSON.parse(r.enrichment_sources_json || '[]') as string[],
     enrichmentError: r.enrichment_error,
     manualOverride: Boolean(r.manual_override),
+    playCount: r.play_count || 0,
+    lastPlayedAt: r.last_played_at || null,
   };
 }
 
@@ -909,13 +916,41 @@ apiRouter.get('/analytics', (_req, res) => {
   });
 });
 
-apiRouter.get('/auditor/duplicates', (_req, res) => {
+apiRouter.get('/auditor/duplicates', (req, res) => {
+  const prefer = req.query.prefer === 'most_played' ? 'most_played' : 'officialness';
   const allTracks = getAllTracks();
-  const clusters = findDuplicateEditionClusters(allTracks);
+  const clusters = findDuplicateEditionClusters(allTracks, prefer);
   res.json({
+    prefer,
     totalClusters: clusters.length,
     clusters,
   });
+});
+
+// --- Personal Play-Count Tracking & Streaming History Import (v1.1.0) ---
+
+apiRouter.post('/play-history/poll', async (_req, res) => {
+  try {
+    const result = await pollRecentlyPlayedTracks();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to poll recently played.';
+    const friendly = /403/.test(msg)
+      ? 'Spotify returned 403 Forbidden — reconnect Spotify once in Settings so Spotilike gets the user-read-recently-played permission.'
+      : msg;
+    res.status(400).json({ error: friendly });
+  }
+});
+
+apiRouter.post('/play-history/import', (req, res) => {
+  const entries = req.body?.entries as RawSpotifyHistoryEntry[] | undefined;
+  const minMsPlayed = Number(req.body?.minMsPlayed ?? 30_000);
+  if (!Array.isArray(entries)) {
+    res.status(400).json({ error: 'Expected JSON array of Spotify streaming history entries.' });
+    return;
+  }
+  const result = importSpotifyStreamingHistory(entries, { minMsPlayed });
+  res.json({ ok: true, ...result });
 });
 
 apiRouter.post('/auditor/consolidate', async (req, res) => {
@@ -1025,6 +1060,8 @@ apiRouter.get('/library', (req, res) => {
     year_desc: 'release_year DESC, added_at DESC',
     year_asc: 'release_year ASC, added_at DESC',
     title_asc: 'name COLLATE NOCASE ASC',
+    plays_desc: 'play_count DESC, added_at DESC',
+    plays_asc: 'play_count ASC, added_at DESC',
   };
   const orderBy = orderByMap[sort] || orderByMap.added_desc;
 

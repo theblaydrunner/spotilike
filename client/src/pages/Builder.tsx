@@ -34,6 +34,8 @@ const FIELD_OPTIONS: Array<{ value: ComboConditionField; label: string; placehol
   { value: 'artist', label: 'Artist Contains', placeholder: 'e.g. Metallica, Avenged Sevenfold' },
   { value: 'liked_year', label: 'Liked Year', placeholder: 'e.g. 2026' },
   { value: 'vibe', label: 'Custom AI Vibe', placeholder: 'e.g. Gym PR, Late Night Drive' },
+  { value: 'min_plays', label: 'Min Play Count', placeholder: 'e.g. 5, 15, 50' },
+  { value: 'max_plays', label: 'Max Play Count', placeholder: 'e.g. 0, 2' },
 ];
 
 export function Builder({ status, refreshStatus }: BuilderProps) {
@@ -389,10 +391,29 @@ export function Builder({ status, refreshStatus }: BuilderProps) {
               </label>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 pt-1">
+            <div className="grid gap-4 sm:grid-cols-3 pt-1">
               <div>
                 <label className="block text-xs font-medium text-slate-300">
-                  Max Songs Per Artist (Optional Cap)
+                  Dedup Edition Priority
+                </label>
+                <select
+                  value={filters.dedupPreference || 'officialness'}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      dedupPreference: e.target.value as 'officialness' | 'most_played',
+                    }))
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white focus:border-emerald-500/60 focus:outline-none"
+                >
+                  <option value="officialness">Original Studio Album</option>
+                  <option value="most_played">Most Played by Me</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Max Songs Per Artist
                 </label>
                 <input
                   type="number"
@@ -406,7 +427,7 @@ export function Builder({ status, refreshStatus }: BuilderProps) {
                     }))
                   }
                   placeholder="Unlimited"
-                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>
 
@@ -417,9 +438,11 @@ export function Builder({ status, refreshStatus }: BuilderProps) {
                   onChange={(e) =>
                     setFilters((f) => ({ ...f, sortMode: e.target.value as PlaylistSortMode }))
                   }
-                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white focus:border-emerald-500/60 focus:outline-none"
                 >
                   <option value="interleave_artists">Interleaved Artists (Best Flow)</option>
+                  <option value="plays_desc">Most Played First</option>
+                  <option value="plays_asc">Least Played First</option>
                   <option value="added_desc">Recently Liked</option>
                   <option value="added_asc">Oldest Liked</option>
                   <option value="year_desc">Release Year (Newest)</option>

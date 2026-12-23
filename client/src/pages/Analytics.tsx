@@ -59,6 +59,7 @@ function HorizontalBarList({
 
 export function Analytics() {
   const [tab, setTab] = useState<'analytics' | 'auditor'>('analytics');
+  const [auditorPrefer, setAuditorPrefer] = useState<'officialness' | 'most_played'>('officialness');
   const [analytics, setAnalytics] = useState<LibraryAnalytics | null>(null);
   const [logs, setLogs] = useState<SyncLog[]>([]);
   const [clusters, setClusters] = useState<DuplicateCluster[]>([]);
@@ -67,10 +68,13 @@ export function Analytics() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadAll = async () => {
+  const loadAll = async (prefer = auditorPrefer) => {
     setLoading(true);
     try {
-      const [aRes, dRes] = await Promise.all([api.getAnalytics(), api.getDuplicateClusters()]);
+      const [aRes, dRes] = await Promise.all([
+        api.getAnalytics(),
+        api.getDuplicateClusters(prefer),
+      ]);
       setAnalytics(aRes.analytics);
       setLogs(aRes.recentLogs);
       setClusters(dRes.clusters);
@@ -82,8 +86,9 @@ export function Analytics() {
   };
 
   useEffect(() => {
-    loadAll();
-  }, []);
+    loadAll(auditorPrefer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditorPrefer]);
 
   const handleConsolidateCluster = async (cluster: DuplicateCluster, keepId: string) => {
     const removeIds = cluster.tracks.filter((t) => t.id !== keepId).map((t) => t.id);
@@ -273,6 +278,13 @@ export function Analytics() {
               items={analytics.topNationalities}
               colorClass="bg-teal-400"
             />
+            {analytics.topPlayedTracks.length > 0 && (
+              <HorizontalBarList
+                title={`Most Played Tracks (${analytics.totalTrackedPlays.toLocaleString()} plays)`}
+                items={analytics.topPlayedTracks}
+                colorClass="bg-rose-400"
+              />
+            )}
 
             {/* Sync Health Telemetry */}
             <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-3">
@@ -311,12 +323,36 @@ export function Analytics() {
       ) : (
         /* DUPLICATE & ALTERNATE EDITION AUDITOR TAB */
         <div className="space-y-4">
-          <div className="rounded-2xl border border-amber-500/20 bg-[#131822] p-5 text-xs text-slate-300">
-            <strong className="text-amber-300">The "40 Versions of Master of Puppets" Fix:</strong>{' '}
-            Spotilike groups duplicate editions of the same song in your Liked Songs (Studio Album
-            vs. Remaster vs. Deluxe vs. Compilation vs. Live) and highlights the{' '}
-            <strong className="text-emerald-300">Recommended Original Studio Edition</strong>. Click{' '}
-            <strong>Keep This Edition</strong> on any version to safely clean up the duplicates.
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 text-xs text-slate-300 sm:flex-row sm:items-center">
+            <div>
+              <strong className="text-amber-300">The "40 Versions of Master of Puppets" Fix:</strong>{' '}
+              Groups duplicate editions of the same song in your Liked Songs and highlights your
+              preferred version (with personal play counts).
+            </div>
+            <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-[#0B0E14] p-0.5">
+              <button
+                type="button"
+                onClick={() => setAuditorPrefer('officialness')}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                  auditorPrefer === 'officialness'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Prefer Studio Album
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditorPrefer('most_played')}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                  auditorPrefer === 'most_played'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Prefer Most Played
+              </button>
+            </div>
           </div>
 
           {clusters.length === 0 ? (
@@ -383,7 +419,11 @@ export function Analytics() {
                             </div>
                             <div className="truncate text-[11px] text-slate-400">
                               Album: <span className="text-slate-300">{t.albumName}</span> •{' '}
-                              {t.releaseYear || '—'} • Officialness {t.officialnessScore}
+                              {t.releaseYear || '—'} •{' '}
+                              <span className="font-semibold text-emerald-300">
+                                {t.playCount} {t.playCount === 1 ? 'play' : 'plays'}
+                              </span>{' '}
+                              • Officialness {t.officialnessScore}
                             </div>
                           </div>
                         </div>

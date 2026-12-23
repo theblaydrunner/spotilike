@@ -47,6 +47,8 @@ function makeTrack(overrides: Partial<TrackRecord>): TrackRecord {
     enrichment_sources_json: '["musicbrainz"]',
     enrichment_error: null,
     manual_override: 0,
+    play_count: overrides.play_count ?? 0,
+    last_played_at: overrides.last_played_at ?? null,
   };
 }
 

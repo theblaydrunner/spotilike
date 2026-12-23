@@ -52,6 +52,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [passcodeEnabled, setPasscodeEnabled] = useState(false);
   const [newPasscode, setNewPasscode] = useState('');
   const [passcodeNotice, setPasscodeNotice] = useState<string | null>(null);
+  const [playHistoryNotice, setPlayHistoryNotice] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
+  const [playHistoryBusy, setPlayHistoryBusy] = useState(false);
   const [lastfmApiKey, setLastfmApiKey] = useState('');
   const [hasLastfmKey, setHasLastfmKey] = useState(false);
   const [aiProvider, setAiProvider] = useState<AiProviderType>('none');
@@ -796,6 +800,97 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Play-Count Tracker & Spotify Streaming History Importer */}
+      <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              Personal Play Counts &amp; Streaming History Import
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Spotilike polls Spotify Recently Played every 20 minutes automatically. You can also
+              upload your Spotify <code>Streaming_History_Audio_*.json</code> files to backfill
+              lifetime play counts!
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={playHistoryBusy || !status?.spotifyConnected}
+              onClick={async () => {
+                setPlayHistoryBusy(true);
+                setPlayHistoryNotice(null);
+                try {
+                  const res = await api.pollRecentlyPlayed();
+                  setPlayHistoryNotice({
+                    ok: true,
+                    text: `Scanned ${res.scanned} recent listens (${res.recorded} new plays recorded).`,
+                  });
+                } catch (err) {
+                  setPlayHistoryNotice({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Poll failed',
+                  });
+                } finally {
+                  setPlayHistoryBusy(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${playHistoryBusy ? 'animate-spin' : ''}`} />
+              Poll Recent Plays
+            </button>
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 cursor-pointer">
+              <Upload className="h-3.5 w-3.5" />
+              Import History JSON
+              <input
+                type="file"
+                multiple
+                accept="application/json,.json"
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files || []);
+                  if (files.length === 0) return;
+                  setPlayHistoryBusy(true);
+                  setPlayHistoryNotice(null);
+                  try {
+                    const combined: unknown[] = [];
+                    for (const f of files) {
+                      const parsed = JSON.parse(await f.text());
+                      if (Array.isArray(parsed)) combined.push(...parsed);
+                    }
+                    const res = await api.importStreamingHistory(combined);
+                    setPlayHistoryNotice({
+                      ok: true,
+                      text: `Imported ${files.length} file(s): ${res.newPlaysRecorded.toLocaleString()} new plays recorded across ${res.matchedToLibrary.toLocaleString()} matched listens.`,
+                    });
+                  } catch (err) {
+                    setPlayHistoryNotice({
+                      ok: false,
+                      text: err instanceof Error ? err.message : 'Import failed',
+                    });
+                  } finally {
+                    setPlayHistoryBusy(false);
+                    e.target.value = '';
+                  }
+                }}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+        {playHistoryNotice && (
+          <div
+            className={`rounded-xl border px-3.5 py-2 text-xs ${
+              playHistoryNotice.ok
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+            }`}
+          >
+            {playHistoryNotice.text}
           </div>
         )}
       </div>
