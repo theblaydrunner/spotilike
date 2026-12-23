@@ -37,7 +37,10 @@ const DEFAULT_MODELS: Record<AiProviderType, string> = {
 };
 
 export function Settings({ status, refreshStatus }: SettingsProps) {
-  const { theme, setTheme, navLayout, setNavLayout } = useTheme();
+  const { theme, setTheme, navLayout, setNavLayout, sidebarWidth, setSidebarWidth } = useTheme();
+  const [settingsTab, setSettingsTab] = useState<
+    'account' | 'appearance' | 'enrichment' | 'playlists' | 'security'
+  >('account');
   // Spotify & sync state
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -305,24 +308,53 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const coveragePct = totalTracks > 0 ? Math.round((enrichedTracks / totalTracks) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Settings</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Manage Spotify OAuth, live sync cadence, and metadata enrichment providers.
+            Configure Spotify OAuth, appearance, enrichment providers, playlists, play history, and
+            backups.
           </p>
         </div>
         <Link
           to="/setup"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          title="Open the guided 4-step Spotify OAuth setup"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 self-start sm:self-auto"
         >
           <Wand2 className="h-3.5 w-3.5 text-amber-400" />
           Setup Wizard
         </Link>
       </div>
 
+      {/* Settings Category Buckets */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-800 bg-[#131822] p-1.5">
+        {(
+          [
+            { id: 'account', label: 'Account & Sync' },
+            { id: 'appearance', label: 'Appearance & Layout' },
+            { id: 'enrichment', label: 'Enrichment & AI' },
+            { id: 'playlists', label: 'Playlists & Play History' },
+            { id: 'security', label: 'Backups & Security' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSettingsTab(t.id)}
+            className={`rounded-xl px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+              settingsTab === t.id
+                ? 'bg-emerald-500 text-slate-950 font-semibold shadow-sm'
+                : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       {/* Spotify Account Connection */}
+      {settingsTab === 'account' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6">
         <h2 className="text-base font-semibold text-white">Spotify Account</h2>
         <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -385,8 +417,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           )}
         </div>
       </div>
+      )}
 
       {/* Appearance & Navigation Layout */}
+      {settingsTab === 'appearance' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
@@ -451,9 +485,41 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             ))}
           </div>
         </div>
+
+        {navLayout === 'sidebar' && (
+          <div className="space-y-2 pt-2 border-t border-slate-800/70">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-300">
+                Left Sidebar Width ({sidebarWidth}px)
+              </span>
+              <button
+                type="button"
+                onClick={() => setSidebarWidth(240)}
+                className="text-[11px] text-emerald-400 hover:underline cursor-pointer"
+              >
+                Reset (240px)
+              </button>
+            </div>
+            <input
+              type="range"
+              min={185}
+              max={360}
+              step={5}
+              value={sidebarWidth}
+              onChange={(e) => setSidebarWidth(Number(e.target.value))}
+              className="w-full accent-emerald-500"
+            />
+            <p className="text-[11px] text-slate-500">
+              Tip: You can also drag the right edge of the Left Sidebar directly (double-click to
+              reset).
+            </p>
+          </div>
+        )}
       </div>
+      )}
 
       {/* Playlist Naming Prefix & Spotify Folder Organization */}
+      {settingsTab === 'playlists' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-white">
@@ -513,8 +579,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </div>
         )}
       </div>
+      )}
 
       {/* Metadata Enrichment Providers */}
+      {settingsTab === 'enrichment' && (
       <form
         onSubmit={handleSaveEnrichment}
         className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5"
@@ -758,8 +826,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </button>
         </div>
       </form>
+      )}
 
       {/* App & Sync Configuration */}
+      {settingsTab === 'account' && (
       <form onSubmit={handleSaveCore} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
         <h2 className="text-base font-semibold text-white">App & Live Sync Configuration</h2>
 
@@ -848,8 +918,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </button>
         </div>
       </form>
+      )}
 
       {/* Full Backup & Restore */}
+      {settingsTab === 'security' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -964,8 +1036,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </div>
         )}
       </div>
+      )}
 
       {/* Play-Count Tracker & Spotify Streaming History Importer */}
+      {settingsTab === 'playlists' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -1055,8 +1129,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </div>
         )}
       </div>
+      )}
 
       {/* Optional App Passcode Lock */}
+      {settingsTab === 'security' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-white">
@@ -1112,6 +1188,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
         </div>
         {passcodeNotice && <div className="text-xs text-emerald-400">{passcodeNotice}</div>}
       </div>
+      )}
     </div>
   );
 }

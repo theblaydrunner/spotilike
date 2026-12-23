@@ -527,9 +527,10 @@ export function Analytics() {
             <>
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 text-xs text-slate-300 sm:flex-row sm:items-center">
             <div>
-              <strong className="text-amber-300">The "40 Versions of Master of Puppets" Fix:</strong>{' '}
-              Groups duplicate editions of the same song in your Liked Songs and highlights your
-              preferred version (with personal play counts).
+              <strong className="text-amber-300">Duplicate Edition Auditor:</strong> Automatically
+              groups alternate editions (Deluxe, Remaster, Compilation, Single) of the same song in
+              your Liked Songs so you can keep your preferred release and clean up extras with
+              1-click Undo.
             </div>
             <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-[#0B0E14] p-0.5">
               <button

@@ -3,6 +3,17 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-23
+
+### Added
+- **Resizable Left Sidebar:** Drag the right edge of the Left Sidebar smoothly (`185px`–`360px`, double-click to reset) or adjust via slider in **Settings → Appearance & Layout**.
+- **Organized Tabbed Settings (`/settings`):** Grouped all controls into 5 clean buckets — **Account & Sync**, **Appearance & Layout**, **Enrichment & AI**, **Playlists & Play History**, and **Backups & Security**.
+- **Full GitHub Showcase (`README.md`):** Updated with live screenshots across Dashboard, Sonic Brain, Playlists, Analytics, and Themes.
+
+### Fixed & Polished
+- **Clean Light Mode Overhaul:** Fixed contrast, borders, inputs, hover states, tinted status banners, and accent badges across every page while preserving the dark cosmic canvas for Sonic Brain.
+- **Professional Copy & Tooltips:** Replaced informal placeholder text across pages with crisp product descriptions and descriptive navigation tooltips.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added

@@ -79,19 +79,27 @@ const STORAGE_KEY = 'spotilike_appearance_v1';
 interface AppearanceState {
   theme: ThemeId;
   navLayout: NavLayout;
+  sidebarWidth: number;
 }
 
 interface ThemeContextValue extends AppearanceState {
   setTheme: (theme: ThemeId) => void;
   setNavLayout: (layout: NavLayout) => void;
+  setSidebarWidth: (width: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'obsidian',
   navLayout: 'topbar',
+  sidebarWidth: 240,
   setTheme: () => {},
   setNavLayout: () => {},
+  setSidebarWidth: () => {},
 });
+
+function clampSidebarWidth(w: number): number {
+  return Math.min(360, Math.max(185, Math.round(w)));
+}
 
 function loadInitial(): AppearanceState {
   try {
@@ -104,12 +112,16 @@ function loadInitial(): AppearanceState {
       const validLayout = NAV_LAYOUT_OPTIONS.some((l) => l.id === parsed.navLayout)
         ? (parsed.navLayout as NavLayout)
         : 'topbar';
-      return { theme: validTheme, navLayout: validLayout };
+      const validWidth =
+        typeof parsed.sidebarWidth === 'number' && Number.isFinite(parsed.sidebarWidth)
+          ? clampSidebarWidth(parsed.sidebarWidth)
+          : 240;
+      return { theme: validTheme, navLayout: validLayout, sidebarWidth: validWidth };
     }
   } catch {
     // ignore storage errors
   }
-  return { theme: 'obsidian', navLayout: 'topbar' };
+  return { theme: 'obsidian', navLayout: 'topbar', sidebarWidth: 240 };
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -126,9 +138,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = (theme: ThemeId) => setState((prev) => ({ ...prev, theme }));
   const setNavLayout = (navLayout: NavLayout) => setState((prev) => ({ ...prev, navLayout }));
+  const setSidebarWidth = (width: number) =>
+    setState((prev) => ({ ...prev, sidebarWidth: clampSidebarWidth(width) }));
 
   return (
-    <ThemeContext.Provider value={{ ...state, setTheme, setNavLayout }}>
+    <ThemeContext.Provider value={{ ...state, setTheme, setNavLayout, setSidebarWidth }}>
       {children}
     </ThemeContext.Provider>
   );

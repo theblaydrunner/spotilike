@@ -31,7 +31,7 @@ const FIELD_OPTIONS: Array<{ value: ComboConditionField; label: string; placehol
   { value: 'mood', label: 'Mood', placeholder: 'e.g. High Energy, Chill, Moody' },
   { value: 'decade', label: 'Decade', placeholder: 'e.g. 2000s, 1990s, 1980s' },
   { value: 'nationality', label: 'Nationality', placeholder: 'e.g. American, Australian, British' },
-  { value: 'artist', label: 'Artist Contains', placeholder: 'e.g. Metallica, Avenged Sevenfold' },
+  { value: 'artist', label: 'Artist Contains', placeholder: 'e.g. Radiohead, Daft Punk' },
   { value: 'liked_year', label: 'Liked Year', placeholder: 'e.g. 2026' },
   { value: 'vibe', label: 'Custom AI Vibe', placeholder: 'e.g. Gym PR, Late Night Drive' },
   { value: 'min_plays', label: 'Min Play Count', placeholder: 'e.g. 5, 15, 50' },

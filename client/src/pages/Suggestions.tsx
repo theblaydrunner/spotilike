@@ -456,7 +456,7 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                   type="text"
                   value={seedArtist}
                   onChange={(e) => setSeedArtist(e.target.value)}
-                  placeholder="e.g. Avenged Sevenfold, Metallica..."
+                  placeholder="e.g. Daft Punk, Radiohead, Fleetwood Mac..."
                   className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>

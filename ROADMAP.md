@@ -190,3 +190,15 @@ This document tracks the full scope of works, version splits, and deliverables f
   - **Collapsed Icon Rail / Auto-Hide Bar** (maximize screen real estate for Library, Analytics, and Sonic Brain)
 - [x] **Quick Theme & Layout Switcher** accessible both in Settings and via a 1-click palette toggle in the header/sidebar
 - [x] Docs, build verification, GitHub release `v1.6.0`
+
+---
+
+## `v1.7.0` — Polish Pass, Light Mode Overhaul, Resizable Sidebar & GitHub Showcase ✅
+**Goal:** Final production polish across themes, layout ergonomics, settings organization, copy, and GitHub presentation.
+
+- [x] **Light Mode Color Overhaul:** Fixed contrast, hover states, inputs, status tints, and dark-canvas preservation for Sonic Brain
+- [x] **Resizable Left Sidebar:** Interactive drag-to-resize handle + Settings slider (`185px`–`360px`, double-click to reset)
+- [x] **Tabbed Settings Buckets:** Reorganized Settings into 5 clean category tabs
+- [x] **Clean Product Copy & Tooltips:** Removed informal copy and added helpful navigation tooltips
+- [x] **Live Screenshots & GitHub Showcase:** Updated `README.md` with fresh screenshots and complete feature outlay
+- [x] Cleanup pass, build verification, GitHub release `v1.7.0`

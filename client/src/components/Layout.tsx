@@ -37,12 +37,31 @@ interface LayoutProps {
 }
 
 export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
-  const { theme, setTheme, navLayout, setNavLayout } = useTheme();
+  const { theme, setTheme, navLayout, setNavLayout, sidebarWidth, setSidebarWidth } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [zenDrawerOpen, setZenDrawerOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [resizingSidebar, setResizingSidebar] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const syncing = status?.syncState.running;
+
+  useEffect(() => {
+    if (!resizingSidebar) return;
+    const onMove = (e: MouseEvent) => {
+      setSidebarWidth(e.clientX);
+    };
+    const onUp = () => setResizingSidebar(false);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [resizingSidebar, setSidebarWidth]);
 
   useEffect(() => {
     if (!appearanceOpen) return;
@@ -61,17 +80,89 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
   };
 
   const items = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, iconClass: '' },
-    { to: '/playlists', label: 'Playlists', icon: ListMusic, end: false, iconClass: '' },
-    { to: '/builder', label: 'Rule Builder', icon: SlidersHorizontal, end: false, iconClass: '' },
-    { to: '/discover', label: 'Discover', icon: Compass, end: false, iconClass: 'text-amber-400' },
-    { to: '/radar', label: 'Radar', icon: Disc3, end: false, iconClass: 'text-sky-400' },
-    { to: '/brain', label: 'Brain', icon: Brain, end: false, iconClass: 'text-emerald-400' },
-    { to: '/library', label: 'Library', icon: Library, end: false, iconClass: '' },
-    { to: '/analytics', label: 'Analytics', icon: BarChart3, end: false, iconClass: '' },
-    { to: '/settings', label: 'Settings', icon: Settings, end: false, iconClass: '' },
+    {
+      to: '/',
+      label: 'Dashboard',
+      tip: 'Overview of synced Liked Songs, enrichment coverage, and sync logs',
+      icon: LayoutDashboard,
+      end: true,
+      iconClass: '',
+    },
+    {
+      to: '/playlists',
+      label: 'Playlists',
+      tip: 'Manage unlimited live-syncing Spotify playlists, folders, and custom cover art',
+      icon: ListMusic,
+      end: false,
+      iconClass: '',
+    },
+    {
+      to: '/builder',
+      label: 'Rule Builder',
+      tip: 'Build custom AND/OR playlist rules with curation filters and live preview',
+      icon: SlidersHorizontal,
+      end: false,
+      iconClass: '',
+    },
+    {
+      to: '/discover',
+      label: 'Discover',
+      tip: 'Multi-source track discovery (Deezer, ListenBrainz, Last.fm, AI) with 30s previews',
+      icon: Compass,
+      end: false,
+      iconClass: 'text-amber-400',
+    },
+    {
+      to: '/radar',
+      label: 'Radar',
+      tip: 'Album Completionist Radar, Rotating Playlist Archiver, and Set-Math Lab',
+      icon: Disc3,
+      end: false,
+      iconClass: 'text-sky-400',
+    },
+    {
+      to: '/brain',
+      label: 'Brain',
+      tip: 'Interactive 60 FPS Sonic Brain neural constellation and radar visualizer',
+      icon: Brain,
+      end: false,
+      iconClass: 'text-emerald-400',
+    },
+    {
+      to: '/library',
+      label: 'Library',
+      tip: 'Search, filter, and manually tag your synced Liked Songs',
+      icon: Library,
+      end: false,
+      iconClass: '',
+    },
+    {
+      to: '/analytics',
+      label: 'Analytics',
+      tip: 'Library analytics, Duplicate Edition Auditor with Undo, and Track Healer',
+      icon: BarChart3,
+      end: false,
+      iconClass: '',
+    },
+    {
+      to: '/settings',
+      label: 'Settings',
+      tip: 'Spotify account, themes, layout, enrichment, prefixes, play history, and backups',
+      icon: Settings,
+      end: false,
+      iconClass: '',
+    },
     ...(!status?.setupCompleted
-      ? [{ to: '/setup', label: 'Setup Wizard', icon: Wand2, end: false, iconClass: 'text-amber-400' }]
+      ? [
+          {
+            to: '/setup',
+            label: 'Setup Wizard',
+            tip: 'Guided 4-step Spotify OAuth setup',
+            icon: Wand2,
+            end: false,
+            iconClass: 'text-amber-400',
+          },
+        ]
       : []),
   ];
 
@@ -83,7 +174,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
           key={item.to}
           to={item.to}
           end={item.end}
-          title={compact ? item.label : undefined}
+          title={compact ? `${item.label} — ${item.tip}` : item.tip}
           onClick={onClick}
           className={({ isActive }) =>
             `flex items-center ${compact ? 'justify-center px-2.5' : 'gap-2.5 px-3'} rounded-lg py-2 text-sm font-medium transition-colors ${
@@ -335,9 +426,8 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       <div className={`flex flex-1 ${isSidebarMode ? 'flex-col md:flex-row' : 'flex-col'}`}>
         {isSidebarMode && (
           <aside
-            className={`sticky top-0 z-30 flex shrink-0 flex-col border-b md:border-b-0 md:border-r border-slate-800/80 bg-[#0B0E14]/95 md:h-screen transition-all ${
-              isRail ? 'md:w-[72px]' : 'md:w-60'
-            }`}
+            style={{ width: isRail ? 72 : sidebarWidth }}
+            className="relative sticky top-0 z-30 flex shrink-0 flex-col border-b md:border-b-0 md:border-r border-slate-800/80 bg-[#0B0E14]/95 md:h-screen"
           >
             <div
               className={`flex items-center ${
@@ -416,6 +506,18 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                 {!isRail && 'Theme & Layout'}
               </button>
             </div>
+
+            {/* Drag-to-resize handle on right edge of Left Sidebar */}
+            {!isRail && (
+              <div
+                onMouseDown={() => setResizingSidebar(true)}
+                onDoubleClick={() => setSidebarWidth(240)}
+                title="Drag to resize sidebar (double-click to reset)"
+                className={`hidden md:block absolute top-0 right-0 h-full w-1.5 cursor-col-resize transition-colors ${
+                  resizingSidebar ? 'bg-emerald-500/70' : 'hover:bg-emerald-500/40'
+                }`}
+              />
+            )}
           </aside>
         )}
 
