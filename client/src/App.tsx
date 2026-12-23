@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { Builder } from './pages/Builder';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
 import { Playlists } from './pages/Playlists';
@@ -68,6 +69,10 @@ export function App() {
           <Route
             path="/playlists"
             element={<Playlists status={status} refreshStatus={refreshStatus} />}
+          />
+          <Route
+            path="/builder"
+            element={<Builder status={status} refreshStatus={refreshStatus} />}
           />
           <Route path="/library" element={<Library />} />
           <Route

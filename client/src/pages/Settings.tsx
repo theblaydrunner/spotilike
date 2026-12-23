@@ -1,19 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Archive,
   Check,
   Copy,
   Cpu,
+  Download,
   FlaskConical,
+  HardDrive,
   LogOut,
   Play,
   RefreshCw,
+  RotateCcw,
   Save,
   Sparkles,
   Square,
+  Trash2,
+  Upload,
   Wand2,
 } from 'lucide-react';
-import { api, type AiProviderType, type AppStatus } from '../lib/api';
+import { api, type AiProviderType, type AppStatus, type ServerSnapshotInfo } from '../lib/api';
 
 interface SettingsProps {
   status: AppStatus | null;
@@ -56,7 +62,21 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [testingLastfm, setTestingLastfm] = useState(false);
   const [testingAi, setTestingAi] = useState(false);
 
+  // Backup & Restore state
+  const [snapshots, setSnapshots] = useState<ServerSnapshotInfo[]>([]);
+  const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [backupMessage, setBackupMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  const loadSnapshots = () => {
+    api
+      .getBackupSnapshots()
+      .then((res) => setSnapshots(res.snapshots))
+      .catch(() => {});
+  };
+
   useEffect(() => {
+    loadSnapshots();
     api.getSettings().then((s) => {
       setClientId(s.spotifyClientId);
       setHasSecret(s.hasSpotifyClientSecret);
@@ -170,6 +190,76 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     await navigator.clipboard.writeText(redirectUri);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSaveSnapshot = async () => {
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      const res = await api.createBackupSnapshot(snapshotLabel.trim() || undefined);
+      setSnapshotLabel('');
+      loadSnapshots();
+      setBackupMessage({
+        ok: true,
+        text: `Saved snapshot ${res.snapshot.filename} (${res.snapshot.counts.tracks} tracks, ${res.snapshot.counts.playlists} playlists).`,
+      });
+    } catch (err) {
+      setBackupMessage({ ok: false, text: err instanceof Error ? err.message : 'Snapshot failed' });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestoreSnapshot = async (filename: string, mode: 'merge' | 'replace') => {
+    if (
+      mode === 'replace' &&
+      !window.confirm(
+        `Replace all local tracks, tags, and managed playlists with snapshot "${filename}"? (Your Spotify login stays intact.)`
+      )
+    ) {
+      return;
+    }
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      const res = await api.restoreBackupSnapshot(filename, mode);
+      await refreshStatus();
+      setBackupMessage({
+        ok: true,
+        text: `Restored (${mode}): ${res.restoredTracks} tracks, ${res.restoredPlaylists} playlists, ${res.restoredOverrides} overrides.`,
+      });
+    } catch (err) {
+      setBackupMessage({ ok: false, text: err instanceof Error ? err.message : 'Restore failed' });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleDeleteSnapshot = async (filename: string) => {
+    await api.deleteBackupSnapshot(filename);
+    loadSnapshots();
+  };
+
+  const handleUploadBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await api.restoreBackupPayload(parsed, 'merge');
+      await refreshStatus();
+      setBackupMessage({
+        ok: true,
+        text: `Imported backup "${file.name}" (merge): ${res.restoredTracks} tracks, ${res.restoredPlaylists} playlists.`,
+      });
+    } catch (err) {
+      setBackupMessage({ ok: false, text: err instanceof Error ? err.message : 'Invalid backup file' });
+    } finally {
+      setBackupBusy(false);
+      e.target.value = '';
+    }
   };
 
   const enrichRunning = status?.enrichmentState.running;
@@ -574,6 +664,122 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </button>
         </div>
       </form>
+
+      {/* Full Backup & Restore */}
+      <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+              <Archive className="h-4 w-4 text-sky-400" />
+              Full Backup &amp; Restore
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Back up all synced Liked Songs, enriched tags, managed playlists, rules, filters, and
+              overrides so you can restore anytime.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/backup/export"
+              download
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download JSON
+            </a>
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 cursor-pointer">
+              <Upload className="h-3.5 w-3.5" />
+              Import JSON
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={handleUploadBackupFile}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Save Server Snapshot */}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            value={snapshotLabel}
+            onChange={(e) => setSnapshotLabel(e.target.value)}
+            placeholder="Optional snapshot label (e.g. before-playlist-cleanup)"
+            className="flex-1 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={handleSaveSnapshot}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-500/20 border border-sky-500/30 px-4 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/30 disabled:opacity-50 cursor-pointer"
+          >
+            <HardDrive className="h-3.5 w-3.5" />
+            Save Server Snapshot
+          </button>
+        </div>
+
+        {backupMessage && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+              backupMessage.ok
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+            }`}
+          >
+            {backupMessage.text}
+          </div>
+        )}
+
+        {/* Saved Server Snapshots List */}
+        {snapshots.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              Server Snapshots (/app/data/backups)
+            </div>
+            {snapshots.map((snap) => (
+              <div
+                key={snap.filename}
+                className="flex flex-col justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#0B0E14] px-3.5 py-2.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-mono text-xs text-slate-200">{snap.filename}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {(snap.sizeBytes / 1024).toFixed(1)} KB •{' '}
+                    {new Date(snap.modifiedAt).toLocaleString()}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={backupBusy}
+                    onClick={() => handleRestoreSnapshot(snap.filename, 'merge')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Merge
+                  </button>
+                  <button
+                    type="button"
+                    disabled={backupBusy}
+                    onClick={() => handleRestoreSnapshot(snap.filename, 'replace')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSnapshot(snap.filename)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -51,18 +51,19 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.4.0` — Combination Rule Builder, Curation Filters & Track Overrides
-**Goal:** Visual `AND`/`OR` playlist rule builder with instant preview, smart curation filters, and playlist-level duplicate/variant protection.
+## `v0.4.0` — Combination Rule Builder, Curation Filters, Track Overrides & Full Backups ✅
+**Goal:** Visual `AND`/`OR` playlist rule builder with instant preview, smart curation filters, playlist-level duplicate/variant protection, and full backup/restore snapshots.
 
-- [ ] Visual `AND` / `OR` Combination Rule Builder (`"Songs in this playlist must be..."`)
-- [ ] **Live Dry-Run Preview** (instant matching count & track list against local SQLite cache)
-- [ ] **Playlist-Level Auto-Dedup & Variant Filters:**
-  - Canonical track fingerprinting to prevent duplicate/alternate versions (Remaster, Deluxe, Compilation, Single) in the same playlist with configurable edition preference
-  - Toggleable variant filters: *Exclude Live*, *Exclude Acoustic/Demo*, *Exclude Remix*, *Exclude Skits (`< 90s`)*, *Clean/Explicit*
-- [ ] **Curation & Flow Controls:** Artist Cap per playlist (e.g. max 2–3 tracks per artist) + smart sort modes (*Recently Liked*, *Release Year*, *Interleaved Artists*, *BPM/Popularity*)
-- [ ] Per-playlist track overrides (**Pin** or **Exclude** individual tracks)
-- [ ] Custom playlist naming templates & descriptions
-- [ ] Cleanup pass, tests, GitHub release `v0.4.0`
+- [x] Visual `AND` / `OR` Combination Rule Builder (`"Songs in this playlist must be..."`)
+- [x] **Live Dry-Run Preview** (instant matching count & track list against local SQLite cache)
+- [x] **Playlist-Level Auto-Dedup & Variant Filters:**
+  - Canonical track fingerprinting to prevent duplicate/alternate versions (Remaster, Deluxe, Compilation, Single) in the same playlist with officialness ranking
+  - Toggleable variant filters: *Exclude Live*, *Exclude Acoustic/Demo*, *Exclude Remix*, *Exclude Skits (`< 90s`)*
+- [x] **Curation & Flow Controls:** Artist Cap per playlist (e.g. max 2–3 tracks per artist) + smart sort modes (*Recently Liked*, *Release Year*, *Interleaved Artists*, *Popularity*)
+- [x] Per-playlist track overrides (**Pin** or **Exclude** individual tracks)
+- [x] **Full Backup & Restore:** Downloadable JSON backup, named server snapshots (`/app/data/backups/`), and 1-click Merge/Replace restore
+- [x] Documentation: `docs/RULE_BUILDER_AND_BACKUPS.md`
+- [x] Cleanup pass, tests, GitHub release `v0.4.0`
 
 ---
 

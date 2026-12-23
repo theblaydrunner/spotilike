@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-23
+
+### Added
+- **Visual `AND` / `OR` Combination Rule Builder (`/builder`):** Build multi-group combination playlists across Genre/Subgenre, Mood, Decade, Nationality, Artist, Liked Year, and Custom AI Vibes with `IS` / `IS NOT` negation.
+- **Live Dry-Run Preview (`POST /api/playlists/preview`):** Real-time matching song count, dedup/variant/cap removal telemetry, and scrollable track preview before creating any Spotify playlist.
+- **Playlist-Level Auto-Dedup & Curation Filters (`server/src/rules/filters.ts`):** Canonical track fingerprinting (keeps original studio albums over Deluxe/Remaster/Compilation editions), toggleable exclusions (*Live*, *Acoustic/Demo*, *Remix*, *Skits < 90s*), **Max Songs Per Artist** cap, and **Interleaved Artists** flow sorting.
+- **Per-Playlist Track Overrides:** Pin or Exclude specific tracks on any managed playlist via the **Overrides** modal in `/playlists`.
+- **Full Backup & Restore (`server/src/backup.ts` + Settings UI):** Export downloadable JSON backups of all synced Liked Songs, enriched tags, managed playlists, rules, filters, and overrides; save/manage named server snapshots in `/app/data/backups/`; restore in 1 click (*Merge* or *Replace*).
+- **Docs & Tests:** Added `docs/RULE_BUILDER_AND_BACKUPS.md` and unit tests covering canonical dedup officialness scoring, variant/cap/interleave filters, combo rules + overrides, and full backup/restore round-trips.
+
 ## [0.3.0] - 2026-12-23
 
 ### Fixed

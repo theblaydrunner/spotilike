@@ -68,6 +68,7 @@ export interface ManagedPlaylistRecord {
   description: string;
   category: string;
   rule_json: string;
+  filters_json: string;
   spotify_playlist_ids_json: string;
   enabled: number;
   unlike_sync: number;
@@ -76,6 +77,13 @@ export interface ManagedPlaylistRecord {
   last_synced_at: string | null;
   last_track_count: number;
   last_error: string | null;
+  created_at: string;
+}
+
+export interface PlaylistOverrideRecord {
+  playlist_id: string;
+  track_id: string;
+  action: 'pin' | 'exclude';
   created_at: string;
 }
 
@@ -179,6 +187,7 @@ export function initSchema(db: DatabaseSync): void {
       description TEXT NOT NULL DEFAULT '',
       category TEXT NOT NULL,
       rule_json TEXT NOT NULL,
+      filters_json TEXT NOT NULL DEFAULT '{}',
       spotify_playlist_ids_json TEXT NOT NULL DEFAULT '[]',
       enabled INTEGER NOT NULL DEFAULT 1,
       unlike_sync INTEGER NOT NULL DEFAULT 0,
@@ -198,14 +207,24 @@ export function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (playlist_id, track_id),
       FOREIGN KEY (playlist_id) REFERENCES managed_playlists(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS playlist_track_overrides (
+      playlist_id TEXT NOT NULL,
+      track_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (playlist_id, track_id),
+      FOREIGN KEY (playlist_id) REFERENCES managed_playlists(id) ON DELETE CASCADE
+    );
   `);
 
-  // Safe v0.1.0 -> v0.2.0 migrations for existing databases
+  // Safe v0.1.0 -> v0.4.0 migrations for existing databases
   ensureColumn(db, 'tracks', 'subgenres_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'vibes_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'enrichment_sources_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tracks', 'enrichment_error', 'TEXT');
   ensureColumn(db, 'tracks', 'manual_override', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'managed_playlists', 'filters_json', "TEXT NOT NULL DEFAULT '{}'");
 }
 
 export function getSetting(key: string, db = getDb()): string | null {
@@ -523,6 +542,7 @@ export function createManagedPlaylist(
     description?: string;
     category: string;
     ruleJson: string;
+    filtersJson?: string;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
     refreshCadence?: string;
@@ -531,14 +551,15 @@ export function createManagedPlaylist(
 ): ManagedPlaylistRecord {
   db.prepare(
     `INSERT INTO managed_playlists (
-      id, name, description, category, rule_json, unlike_sync, public_playlist, refresh_cadence
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      id, name, description, category, rule_json, filters_json, unlike_sync, public_playlist, refresh_cadence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     input.id,
     input.name,
     input.description || '',
     input.category,
     input.ruleJson,
+    input.filtersJson || '{}',
     input.unlikeSync ? 1 : 0,
     input.publicPlaylist ? 1 : 0,
     input.refreshCadence || 'live'
@@ -551,6 +572,8 @@ export function updateManagedPlaylist(
   patch: {
     name?: string;
     description?: string;
+    ruleJson?: string;
+    filtersJson?: string;
     enabled?: boolean;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
@@ -565,6 +588,8 @@ export function updateManagedPlaylist(
     `UPDATE managed_playlists
      SET name = ?,
          description = ?,
+         rule_json = ?,
+         filters_json = ?,
          enabled = ?,
          unlike_sync = ?,
          public_playlist = ?,
@@ -573,6 +598,8 @@ export function updateManagedPlaylist(
   ).run(
     patch.name !== undefined ? patch.name : existing.name,
     patch.description !== undefined ? patch.description : existing.description,
+    patch.ruleJson !== undefined ? patch.ruleJson : existing.rule_json,
+    patch.filtersJson !== undefined ? patch.filtersJson : existing.filters_json || '{}',
     patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled,
     patch.unlikeSync !== undefined ? (patch.unlikeSync ? 1 : 0) : existing.unlike_sync,
     patch.publicPlaylist !== undefined ? (patch.publicPlaylist ? 1 : 0) : existing.public_playlist,
@@ -634,4 +661,39 @@ export function upsertPlaylistHistory(
      VALUES (?, ?, ?, datetime('now'))
      ON CONFLICT(playlist_id, track_id) DO UPDATE SET status = excluded.status, updated_at = datetime('now')`
   ).run(playlistId, trackId, status);
+}
+
+export function getPlaylistOverrides(
+  playlistId: string,
+  db = getDb()
+): PlaylistOverrideRecord[] {
+  return db
+    .prepare(
+      'SELECT playlist_id, track_id, action, created_at FROM playlist_track_overrides WHERE playlist_id = ? ORDER BY created_at DESC'
+    )
+    .all(playlistId) as unknown as PlaylistOverrideRecord[];
+}
+
+export function setPlaylistOverride(
+  playlistId: string,
+  trackId: string,
+  action: 'pin' | 'exclude',
+  db = getDb()
+): void {
+  db.prepare(
+    `INSERT INTO playlist_track_overrides (playlist_id, track_id, action, created_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(playlist_id, track_id) DO UPDATE SET action = excluded.action, created_at = datetime('now')`
+  ).run(playlistId, trackId, action);
+}
+
+export function deletePlaylistOverride(
+  playlistId: string,
+  trackId: string,
+  db = getDb()
+): boolean {
+  const res = db
+    .prepare('DELETE FROM playlist_track_overrides WHERE playlist_id = ? AND track_id = ?')
+    .run(playlistId, trackId);
+  return Number(res.changes) > 0;
 }

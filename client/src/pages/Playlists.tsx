@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  Ban,
   Calendar,
   Clock,
   ExternalLink,
@@ -9,17 +11,21 @@ import {
   ListMusic,
   Music,
   Pause,
+  Pin,
   Play,
   Plus,
   RefreshCw,
   Search,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   api,
   type AppStatus,
+  type LibraryTrack,
   type ManagedPlaylist,
   type PlaylistCategory,
   type PlaylistPreset,
@@ -54,6 +60,52 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Track Overrides modal state
+  const [overridePlaylist, setOverridePlaylist] = useState<ManagedPlaylist | null>(null);
+  const [overrides, setOverrides] = useState<
+    Array<{ trackId: string; action: 'pin' | 'exclude'; createdAt: string; track: LibraryTrack | null }>
+  >([]);
+  const [overrideQuery, setOverrideQuery] = useState('');
+  const [overrideSearchResults, setOverrideSearchResults] = useState<LibraryTrack[]>([]);
+
+  const openOverrides = async (pl: ManagedPlaylist) => {
+    setOverridePlaylist(pl);
+    setOverrideQuery('');
+    setOverrideSearchResults([]);
+    const res = await api.getPlaylistOverrides(pl.id);
+    setOverrides(res.overrides);
+  };
+
+  useEffect(() => {
+    if (!overridePlaylist || !overrideQuery.trim()) {
+      setOverrideSearchResults([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      api
+        .getLibrary({ q: overrideQuery.trim(), limit: 8 })
+        .then((res) => setOverrideSearchResults(res.items))
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(t);
+  }, [overridePlaylist, overrideQuery]);
+
+  const handleAddOverride = async (trackId: string, action: 'pin' | 'exclude') => {
+    if (!overridePlaylist) return;
+    await api.setPlaylistOverride(overridePlaylist.id, trackId, action);
+    const res = await api.getPlaylistOverrides(overridePlaylist.id);
+    setOverrides(res.overrides);
+    await loadData();
+  };
+
+  const handleRemoveOverride = async (trackId: string) => {
+    if (!overridePlaylist) return;
+    await api.deletePlaylistOverride(overridePlaylist.id, trackId);
+    const res = await api.getPlaylistOverrides(overridePlaylist.id);
+    setOverrides(res.overrides);
+    await loadData();
+  };
 
   const loadData = async () => {
     try {
@@ -157,17 +209,26 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           </p>
         </div>
 
-        {managed.length > 0 && status?.spotifyConnected && (
-          <button
-            type="button"
-            onClick={handleSyncAll}
-            disabled={syncingAll}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+        <div className="flex items-center gap-2">
+          <Link
+            to="/builder"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
-            {syncingAll ? 'Syncing All...' : 'Sync All Playlists'}
-          </button>
-        )}
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Rule Builder
+          </Link>
+          {managed.length > 0 && status?.spotifyConnected && (
+            <button
+              type="button"
+              onClick={handleSyncAll}
+              disabled={syncingAll}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+              {syncingAll ? 'Syncing All...' : 'Sync All Playlists'}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -281,6 +342,14 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                       {pl.enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                       {pl.enabled ? 'Pause' : 'Resume'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => openOverrides(pl)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Pin className="h-3.5 w-3.5 text-amber-400" />
+                      Overrides{pl.overridesCount ? ` (${pl.overridesCount})` : ''}
+                    </button>
                   </div>
 
                   <button
@@ -380,6 +449,124 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           ))}
         </div>
       </section>
+
+      {/* Pin / Exclude Track Overrides Modal */}
+      {overridePlaylist && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                  <Pin className="h-4 w-4 text-amber-400" />
+                  Track Overrides — {overridePlaylist.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Force-include (Pin) or force-exclude specific tracks regardless of rule matches.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOverridePlaylist(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={overrideQuery}
+                onChange={(e) => setOverrideQuery(e.target.value)}
+                placeholder="Search your Liked Songs to pin or exclude..."
+                className="w-full rounded-xl border border-slate-800 bg-[#0B0E14] py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+              />
+            </div>
+
+            {overrideSearchResults.length > 0 && (
+              <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-[#0B0E14] p-2">
+                {overrideSearchResults.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-slate-800/60"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-white">{t.name}</div>
+                      <div className="truncate text-[11px] text-slate-400">{t.primaryArtist}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleAddOverride(t.id, 'pin')}
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        <Pin className="h-3 w-3" /> Pin
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddOverride(t.id, 'exclude')}
+                        className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        <Ban className="h-3 w-3" /> Exclude
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                Active Overrides ({overrides.length})
+              </div>
+              {overrides.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
+                  No track overrides set on this playlist yet.
+                </div>
+              ) : (
+                <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                  {overrides.map((o) => (
+                    <div
+                      key={o.trackId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#0B0E14] px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-white">
+                          {o.track ? o.track.name : o.trackId}
+                        </div>
+                        {o.track && (
+                          <div className="truncate text-[11px] text-slate-400">
+                            {o.track.primaryArtist}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            o.action === 'pin'
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                          }`}
+                        >
+                          {o.action}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOverride(o.trackId)}
+                          className="rounded-lg p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

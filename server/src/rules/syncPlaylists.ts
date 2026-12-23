@@ -2,6 +2,7 @@ import {
   getAllTracks,
   getManagedPlaylistById,
   getPlaylistHistoryMap,
+  getPlaylistOverrides,
   getSpotifyAuth,
   listManagedPlaylists,
   updateManagedPlaylistSyncResult,
@@ -17,11 +18,12 @@ import {
 } from '../spotify.js';
 import {
   chunkTracksForOverflow,
-  evaluatePlaylistRule,
+  evaluatePlaylistWithCuration,
   isReplaceModeRule,
   overflowPlaylistName,
   type PlaylistRule,
 } from './engine.js';
+import type { PlaylistCurationFilters } from './filters.js';
 
 export interface PlaylistSyncSummary {
   playlistId: string;
@@ -43,8 +45,16 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
   }
 
   const rule = JSON.parse(record.rule_json) as PlaylistRule;
+  const filters = JSON.parse(record.filters_json || '{}') as PlaylistCurationFilters;
+  const overrides = getPlaylistOverrides(record.id).map((o) => ({
+    trackId: o.track_id,
+    action: o.action,
+  }));
   const allTracks = getAllTracks();
-  const matchedTracks = evaluatePlaylistRule(rule, allTracks);
+  const matchedTracks = evaluatePlaylistWithCuration(rule, allTracks, {
+    filters,
+    overrides,
+  }).tracks;
   const chunks = chunkTracksForOverflow(matchedTracks);
   const spotifyIds: string[] = JSON.parse(record.spotify_playlist_ids_json || '[]');
   const replaceMode = isReplaceModeRule(rule);

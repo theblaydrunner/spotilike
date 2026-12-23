@@ -1,4 +1,9 @@
 import type { TrackRecord } from '../db.js';
+import {
+  applyCurationFilters,
+  type CurationResult,
+  type PlaylistCurationFilters,
+} from './filters.js';
 
 export type PlaylistCategory =
   | 'mood'
@@ -9,7 +14,27 @@ export type PlaylistCategory =
   | 'latest'
   | 'randomized'
   | 'everything'
-  | 'partition';
+  | 'partition'
+  | 'combination';
+
+export type ComboConditionField =
+  | 'genre'
+  | 'mood'
+  | 'decade'
+  | 'nationality'
+  | 'artist'
+  | 'liked_year'
+  | 'vibe';
+
+export interface ComboCondition {
+  field: ComboConditionField;
+  value: string;
+  negate?: boolean;
+}
+
+export interface ComboRuleGroup {
+  conditions: ComboCondition[];
+}
 
 export interface PlaylistRule {
   category: PlaylistCategory;
@@ -25,6 +50,13 @@ export interface PlaylistRule {
   size?: number;
   partitionIndex?: number; // 1-based
   cadence?: 'daily' | 'weekly';
+  // For combination (OR of AND-groups)
+  groups?: ComboRuleGroup[];
+}
+
+export interface TrackOverrideEntry {
+  trackId: string;
+  action: 'pin' | 'exclude';
 }
 
 export const SPOTIFY_PLAYLIST_MAX_TRACKS = 10_000;
@@ -47,7 +79,10 @@ export function getSeasonForMonth(
     10: 'Autumn',
     11: 'Autumn',
   };
-  const flip: Record<'Spring' | 'Summer' | 'Autumn' | 'Winter', 'Spring' | 'Summer' | 'Autumn' | 'Winter'> = {
+  const flip: Record<
+    'Spring' | 'Summer' | 'Autumn' | 'Winter',
+    'Spring' | 'Summer' | 'Autumn' | 'Winter'
+  > = {
     Spring: 'Autumn',
     Summer: 'Winter',
     Autumn: 'Spring',
@@ -75,12 +110,56 @@ function shuffleTracks(tracks: TrackRecord[]): TrackRecord[] {
   return copy;
 }
 
+function trackMatchesCondition(track: TrackRecord, cond: ComboCondition): boolean {
+  const val = (cond.value || '').trim().toLowerCase();
+  if (!val) return true;
+
+  let matched = false;
+  switch (cond.field) {
+    case 'genre': {
+      const genres = parseList(track.genres_json).map((g) => g.toLowerCase());
+      const subgenres = parseList(track.subgenres_json).map((s) => s.toLowerCase());
+      matched = genres.includes(val) || subgenres.includes(val);
+      break;
+    }
+    case 'mood': {
+      const moods = parseList(track.moods_json).map((m) => m.toLowerCase());
+      const vibes = parseList(track.vibes_json).map((v) => v.toLowerCase());
+      matched = moods.includes(val) || vibes.includes(val);
+      break;
+    }
+    case 'vibe': {
+      const vibes = parseList(track.vibes_json).map((v) => v.toLowerCase());
+      matched = vibes.some((v) => v.includes(val));
+      break;
+    }
+    case 'decade': {
+      matched = (track.decade || '').toLowerCase() === val;
+      break;
+    }
+    case 'nationality': {
+      matched = (track.nationality || '').toLowerCase() === val;
+      break;
+    }
+    case 'artist': {
+      matched = track.primary_artist.toLowerCase().includes(val);
+      break;
+    }
+    case 'liked_year': {
+      const yr = Number(val);
+      matched = Number.isFinite(yr) && new Date(track.added_at).getUTCFullYear() === yr;
+      break;
+    }
+  }
+
+  return cond.negate ? !matched : matched;
+}
+
 export function evaluatePlaylistRule(
   rule: PlaylistRule,
   allTracks: TrackRecord[],
   now = new Date()
 ): TrackRecord[] {
-  // Ensure consistent newest-liked-first ordering as baseline
   const sorted = [...allTracks].sort((a, b) => b.added_at.localeCompare(a.added_at));
 
   switch (rule.category) {
@@ -122,10 +201,7 @@ export function evaluatePlaylistRule(
       const targetMonth = rule.month ?? now.getUTCMonth() + 1;
 
       if (gran === 'year') {
-        return sorted.filter((t) => {
-          const d = new Date(t.added_at);
-          return d.getUTCFullYear() === targetYear;
-        });
+        return sorted.filter((t) => new Date(t.added_at).getUTCFullYear() === targetYear);
       }
 
       if (gran === 'month' || gran === 'rolling_month') {
@@ -167,15 +243,71 @@ export function evaluatePlaylistRule(
     case 'partition': {
       const size = Math.max(10, Math.min(5000, rule.size || 100));
       const idx = Math.max(1, rule.partitionIndex || 1);
-      // Partitions slice chronologically oldest-first so Partition 1 stays stable as you like more songs
       const chronological = [...sorted].reverse();
       const start = (idx - 1) * size;
       return chronological.slice(start, start + size);
     }
 
+    case 'combination': {
+      const groups = (rule.groups || []).filter((g) => g.conditions && g.conditions.length > 0);
+      if (groups.length === 0) return [];
+      return sorted.filter((track) =>
+        groups.some((group) =>
+          group.conditions.every((cond) => trackMatchesCondition(track, cond))
+        )
+      );
+    }
+
     default:
       return [];
   }
+}
+
+export function evaluatePlaylistWithCuration(
+  rule: PlaylistRule,
+  allTracks: TrackRecord[],
+  options?: {
+    filters?: PlaylistCurationFilters | null;
+    overrides?: TrackOverrideEntry[];
+    now?: Date;
+  }
+): CurationResult {
+  const baseMatched = evaluatePlaylistRule(rule, allTracks, options?.now);
+  const curated = applyCurationFilters(baseMatched, options?.filters);
+
+  if (!options?.overrides || options.overrides.length === 0) {
+    return curated;
+  }
+
+  const excludedIds = new Set(
+    options.overrides.filter((o) => o.action === 'exclude').map((o) => o.trackId)
+  );
+  const pinnedIds = options.overrides
+    .filter((o) => o.action === 'pin')
+    .map((o) => o.trackId);
+
+  let tracks = curated.tracks.filter((t) => !excludedIds.has(t.id));
+  const presentIds = new Set(tracks.map((t) => t.id));
+
+  if (pinnedIds.length > 0) {
+    const trackById = new Map(allTracks.map((t) => [t.id, t]));
+    const pinnedTracks: TrackRecord[] = [];
+    for (const id of pinnedIds) {
+      if (!presentIds.has(id) && !excludedIds.has(id)) {
+        const found = trackById.get(id);
+        if (found) {
+          pinnedTracks.push(found);
+          presentIds.add(id);
+        }
+      }
+    }
+    tracks = [...pinnedTracks, ...tracks];
+  }
+
+  return {
+    ...curated,
+    tracks,
+  };
 }
 
 export function chunkTracksForOverflow(

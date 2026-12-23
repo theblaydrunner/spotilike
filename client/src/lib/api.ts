@@ -9,7 +9,45 @@ export type PlaylistCategory =
   | 'latest'
   | 'randomized'
   | 'everything'
-  | 'partition';
+  | 'partition'
+  | 'combination';
+
+export type ComboConditionField =
+  | 'genre'
+  | 'mood'
+  | 'decade'
+  | 'nationality'
+  | 'artist'
+  | 'liked_year'
+  | 'vibe';
+
+export interface ComboCondition {
+  field: ComboConditionField;
+  value: string;
+  negate?: boolean;
+}
+
+export interface ComboRuleGroup {
+  conditions: ComboCondition[];
+}
+
+export type PlaylistSortMode =
+  | 'added_desc'
+  | 'added_asc'
+  | 'year_desc'
+  | 'year_asc'
+  | 'popularity_desc'
+  | 'interleave_artists';
+
+export interface PlaylistCurationFilters {
+  dedupAlternateVersions?: boolean;
+  excludeLive?: boolean;
+  excludeAcoustic?: boolean;
+  excludeRemix?: boolean;
+  excludeSkits?: boolean;
+  maxTracksPerArtist?: number | null;
+  sortMode?: PlaylistSortMode;
+}
 
 export interface PlaylistRule {
   category: PlaylistCategory;
@@ -22,6 +60,7 @@ export interface PlaylistRule {
   size?: number;
   partitionIndex?: number;
   cadence?: 'daily' | 'weekly';
+  groups?: ComboRuleGroup[];
 }
 
 export interface ManagedPlaylist {
@@ -30,6 +69,8 @@ export interface ManagedPlaylist {
   description: string;
   category: PlaylistCategory;
   rule: PlaylistRule;
+  filters?: PlaylistCurationFilters;
+  overridesCount?: number;
   spotifyPlaylistIds: string[];
   spotifyUrl: string | null;
   enabled: boolean;
@@ -41,6 +82,20 @@ export interface ManagedPlaylist {
   liveMatchCount: number;
   lastError: string | null;
   createdAt: string;
+}
+
+export interface DryRunPreviewResponse {
+  totalMatched: number;
+  removedByVariants: number;
+  removedByDedup: number;
+  removedByArtistCap: number;
+  sampleTracks: LibraryTrack[];
+}
+
+export interface ServerSnapshotInfo {
+  filename: string;
+  sizeBytes: number;
+  modifiedAt: string;
 }
 
 export interface PlaylistPreset {
@@ -245,10 +300,21 @@ export const api = {
     }),
   getPlaylists: () =>
     request<{ managed: ManagedPlaylist[]; presets: PlaylistPreset[] }>('/api/playlists'),
+  previewPlaylistRule: (payload: {
+    rule: PlaylistRule;
+    filters?: PlaylistCurationFilters;
+    playlistId?: string;
+    sampleLimit?: number;
+  }) =>
+    request<DryRunPreviewResponse>('/api/playlists/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   createPlaylist: (payload: {
     name: string;
     description?: string;
     rule: PlaylistRule;
+    filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
     refreshCadence?: 'live' | 'daily' | 'weekly';
@@ -263,6 +329,8 @@ export const api = {
     patch: {
       name?: string;
       description?: string;
+      rule?: PlaylistRule;
+      filters?: PlaylistCurationFilters;
       enabled?: boolean;
       unlikeSync?: boolean;
       publicPlaylist?: boolean;
@@ -272,6 +340,65 @@ export const api = {
     request<{ ok: boolean; playlist: ManagedPlaylist }>(`/api/playlists/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+  getPlaylistOverrides: (id: string) =>
+    request<{
+      overrides: Array<{
+        trackId: string;
+        action: 'pin' | 'exclude';
+        createdAt: string;
+        track: LibraryTrack | null;
+      }>;
+    }>(`/api/playlists/${encodeURIComponent(id)}/overrides`),
+  setPlaylistOverride: (id: string, trackId: string, action: 'pin' | 'exclude') =>
+    request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}/overrides`, {
+      method: 'POST',
+      body: JSON.stringify({ trackId, action }),
+    }),
+  deletePlaylistOverride: (id: string, trackId: string) =>
+    request<{ ok: boolean }>(
+      `/api/playlists/${encodeURIComponent(id)}/overrides/${encodeURIComponent(trackId)}`,
+      { method: 'DELETE' }
+    ),
+  getBackupSnapshots: () => request<{ snapshots: ServerSnapshotInfo[] }>('/api/backup/snapshots'),
+  createBackupSnapshot: (label?: string) =>
+    request<{
+      ok: boolean;
+      snapshot: {
+        filename: string;
+        createdAt: string;
+        sizeBytes: number;
+        counts: { tracks: number; playlists: number; overrides: number };
+      };
+    }>('/api/backup/snapshots', {
+      method: 'POST',
+      body: JSON.stringify({ label }),
+    }),
+  restoreBackupSnapshot: (filename: string, mode: 'merge' | 'replace' = 'merge') =>
+    request<{
+      ok: boolean;
+      mode: string;
+      restoredTracks: number;
+      restoredPlaylists: number;
+      restoredOverrides: number;
+    }>(`/api/backup/snapshots/${encodeURIComponent(filename)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
+  deleteBackupSnapshot: (filename: string) =>
+    request<{ ok: boolean }>(`/api/backup/snapshots/${encodeURIComponent(filename)}`, {
+      method: 'DELETE',
+    }),
+  restoreBackupPayload: (payload: unknown, mode: 'merge' | 'replace' = 'merge') =>
+    request<{
+      ok: boolean;
+      mode: string;
+      restoredTracks: number;
+      restoredPlaylists: number;
+      restoredOverrides: number;
+    }>('/api/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify({ payload, mode }),
     }),
   deletePlaylist: (id: string) =>
     request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {

@@ -1,20 +1,32 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import {
+  createBackupPayload,
+  deleteServerSnapshot,
+  listServerSnapshots,
+  readServerSnapshot,
+  restoreBackupPayload,
+  saveServerSnapshot,
+  type SpotilikeBackupPayload,
+} from '../backup.js';
 import { APP_VERSION } from '../config.js';
 import {
   clearSpotifyAuth,
   createManagedPlaylist,
   deleteManagedPlaylist,
+  deletePlaylistOverride,
   getAllSettings,
   getAllTracks,
   getDb,
   getLibraryStats,
   getManagedPlaylistById,
+  getPlaylistOverrides,
   getRecentSyncLogs,
   getSetting,
   getSpotifyAuth,
   getTrackById,
   listManagedPlaylists,
+  setPlaylistOverride,
   setSetting,
   updateManagedPlaylist,
   updateTrackEnrichment,
@@ -35,7 +47,11 @@ import {
   runEnrichmentBatch,
 } from '../enrichment/pipeline.js';
 import { uniqueStrings } from '../enrichment/taxonomy.js';
-import { evaluatePlaylistRule, type PlaylistRule } from '../rules/engine.js';
+import {
+  evaluatePlaylistWithCuration,
+  type PlaylistRule,
+} from '../rules/engine.js';
+import type { PlaylistCurationFilters } from '../rules/filters.js';
 import { buildPresetCatalog } from '../rules/presets.js';
 import { syncAllEnabledPlaylists, syncManagedPlaylist } from '../rules/syncPlaylists.js';
 import {
@@ -80,14 +96,23 @@ function formatTrackRow(r: TrackRecord) {
 
 function formatManagedPlaylist(p: ManagedPlaylistRecord, allTracks?: TrackRecord[]) {
   const rule = JSON.parse(p.rule_json) as PlaylistRule;
+  const filters = JSON.parse(p.filters_json || '{}') as PlaylistCurationFilters;
   const spotifyPlaylistIds = JSON.parse(p.spotify_playlist_ids_json || '[]') as string[];
-  const liveMatchCount = allTracks ? evaluatePlaylistRule(rule, allTracks).length : p.last_track_count;
+  const overrides = getPlaylistOverrides(p.id).map((o) => ({
+    trackId: o.track_id,
+    action: o.action,
+  }));
+  const liveMatchCount = allTracks
+    ? evaluatePlaylistWithCuration(rule, allTracks, { filters, overrides }).tracks.length
+    : p.last_track_count;
   return {
     id: p.id,
     name: p.name,
     description: p.description,
     category: p.category,
     rule,
+    filters,
+    overridesCount: overrides.length,
     spotifyPlaylistIds,
     spotifyUrl: spotifyPlaylistIds[0]
       ? `https://open.spotify.com/playlist/${spotifyPlaylistIds[0]}`
@@ -422,7 +447,7 @@ apiRouter.post('/enrichment/test-ai', async (req, res) => {
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-// --- Managed Playlists Hub (v0.3.0) ---
+// --- Managed Playlists Hub & Rule Builder (v0.3.0 - v0.4.0) ---
 
 apiRouter.get('/playlists', (_req, res) => {
   const allTracks = getAllTracks();
@@ -431,11 +456,48 @@ apiRouter.get('/playlists', (_req, res) => {
   res.json({ managed, presets });
 });
 
+apiRouter.post('/playlists/preview', (req, res) => {
+  const body = req.body as {
+    rule?: PlaylistRule;
+    filters?: PlaylistCurationFilters;
+    playlistId?: string;
+    sampleLimit?: number;
+  };
+
+  if (!body.rule?.category) {
+    res.status(400).json({ error: 'Rule is required for dry-run preview.' });
+    return;
+  }
+
+  const allTracks = getAllTracks();
+  const overrides = body.playlistId
+    ? getPlaylistOverrides(body.playlistId).map((o) => ({
+        trackId: o.track_id,
+        action: o.action,
+      }))
+    : [];
+
+  const result = evaluatePlaylistWithCuration(body.rule, allTracks, {
+    filters: body.filters,
+    overrides,
+  });
+
+  const sampleLimit = Math.min(100, Math.max(10, Number(body.sampleLimit || 30)));
+  res.json({
+    totalMatched: result.tracks.length,
+    removedByVariants: result.removedByVariants,
+    removedByDedup: result.removedByDedup,
+    removedByArtistCap: result.removedByArtistCap,
+    sampleTracks: result.tracks.slice(0, sampleLimit).map(formatTrackRow),
+  });
+});
+
 apiRouter.post('/playlists', async (req, res) => {
   const body = req.body as {
     name?: string;
     description?: string;
     rule?: PlaylistRule;
+    filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
     refreshCadence?: 'live' | 'daily' | 'weekly';
@@ -453,16 +515,18 @@ apiRouter.post('/playlists', async (req, res) => {
     description: body.description?.trim() || '',
     category: body.rule.category,
     ruleJson: JSON.stringify(body.rule),
+    filtersJson: JSON.stringify(body.filters || {}),
     unlikeSync: Boolean(body.unlikeSync),
     publicPlaylist: Boolean(body.publicPlaylist),
-    refreshCadence: body.refreshCadence || (body.rule.category === 'randomized' ? body.rule.cadence || 'daily' : 'live'),
+    refreshCadence:
+      body.refreshCadence ||
+      (body.rule.category === 'randomized' ? body.rule.cadence || 'daily' : 'live'),
   });
 
   if (body.syncNow && getSpotifyAuth()) {
     try {
       await syncManagedPlaylist(created.id);
     } catch (err) {
-      // Return created playlist with error stored in lastError
       console.error(`[playlists] initial sync error for ${created.name}:`, err);
     }
   }
@@ -475,13 +539,24 @@ apiRouter.patch('/playlists/:id', (req, res) => {
   const body = req.body as {
     name?: string;
     description?: string;
+    rule?: PlaylistRule;
+    filters?: PlaylistCurationFilters;
     enabled?: boolean;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
     refreshCadence?: string;
   };
 
-  const updated = updateManagedPlaylist(req.params.id, body);
+  const updated = updateManagedPlaylist(req.params.id, {
+    name: body.name,
+    description: body.description,
+    ruleJson: body.rule ? JSON.stringify(body.rule) : undefined,
+    filtersJson: body.filters ? JSON.stringify(body.filters) : undefined,
+    enabled: body.enabled,
+    unlikeSync: body.unlikeSync,
+    publicPlaylist: body.publicPlaylist,
+    refreshCadence: body.refreshCadence,
+  });
   if (!updated) {
     res.status(404).json({ error: 'Managed playlist not found.' });
     return;
@@ -495,6 +570,45 @@ apiRouter.delete('/playlists/:id', (req, res) => {
     res.status(404).json({ error: 'Managed playlist not found.' });
     return;
   }
+  res.json({ ok: true });
+});
+
+apiRouter.get('/playlists/:id/overrides', (req, res) => {
+  const playlist = getManagedPlaylistById(req.params.id);
+  if (!playlist) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  const overrides = getPlaylistOverrides(playlist.id).map((o) => {
+    const track = getTrackById(o.track_id);
+    return {
+      trackId: o.track_id,
+      action: o.action,
+      createdAt: o.created_at,
+      track: track ? formatTrackRow(track) : null,
+    };
+  });
+  res.json({ overrides });
+});
+
+apiRouter.post('/playlists/:id/overrides', (req, res) => {
+  const playlist = getManagedPlaylistById(req.params.id);
+  if (!playlist) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  const trackId = typeof req.body?.trackId === 'string' ? req.body.trackId.trim() : '';
+  const action = req.body?.action === 'pin' ? 'pin' : req.body?.action === 'exclude' ? 'exclude' : null;
+  if (!trackId || !action) {
+    res.status(400).json({ error: 'trackId and action ("pin" | "exclude") are required.' });
+    return;
+  }
+  setPlaylistOverride(playlist.id, trackId, action);
+  res.json({ ok: true });
+});
+
+apiRouter.delete('/playlists/:id/overrides/:trackId', (req, res) => {
+  deletePlaylistOverride(req.params.id, req.params.trackId);
   res.json({ ok: true });
 });
 
@@ -515,6 +629,62 @@ apiRouter.post('/playlists/sync-all', async (_req, res) => {
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Sync all failed.' });
   }
+});
+
+// --- Full Backup & Restore (v0.4.0) ---
+
+apiRouter.get('/backup/export', (req, res) => {
+  const label = typeof req.query.label === 'string' ? req.query.label : undefined;
+  const payload = createBackupPayload(label);
+  const dateStr = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Content-Disposition', `attachment; filename="spotilike-backup-${dateStr}.json"`);
+  res.send(JSON.stringify(payload, null, 2));
+});
+
+apiRouter.post('/backup/restore', (req, res) => {
+  const mode = req.body?.mode === 'replace' ? 'replace' : 'merge';
+  const payload = req.body?.payload as SpotilikeBackupPayload | undefined;
+  if (!payload) {
+    res.status(400).json({ error: 'Backup payload is required.' });
+    return;
+  }
+  try {
+    const result = restoreBackupPayload(payload, mode);
+    res.json({ ok: true, mode, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Restore failed.' });
+  }
+});
+
+apiRouter.get('/backup/snapshots', (_req, res) => {
+  res.json({ snapshots: listServerSnapshots() });
+});
+
+apiRouter.post('/backup/snapshots', (req, res) => {
+  const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+  const created = saveServerSnapshot(label);
+  res.status(201).json({ ok: true, snapshot: created });
+});
+
+apiRouter.post('/backup/snapshots/:filename/restore', (req, res) => {
+  const mode = req.body?.mode === 'replace' ? 'replace' : 'merge';
+  try {
+    const payload = readServerSnapshot(req.params.filename);
+    const result = restoreBackupPayload(payload, mode);
+    res.json({ ok: true, mode, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Snapshot restore failed.' });
+  }
+});
+
+apiRouter.delete('/backup/snapshots/:filename', (req, res) => {
+  const ok = deleteServerSnapshot(req.params.filename);
+  if (!ok) {
+    res.status(404).json({ error: 'Snapshot not found.' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // --- Library Explorer ---
