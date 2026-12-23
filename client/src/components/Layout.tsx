@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
+  BarChart3,
   Compass,
   LayoutDashboard,
   Library,
@@ -68,6 +69,10 @@ export function Layout({ status, onSyncNow }: LayoutProps) {
               <NavLink to="/library" className={navClass}>
                 <Library className="h-4 w-4" />
                 Library
+              </NavLink>
+              <NavLink to="/analytics" className={navClass}>
+                <BarChart3 className="h-4 w-4" />
+                Analytics
               </NavLink>
               <NavLink to="/settings" className={navClass}>
                 <Settings className="h-4 w-4" />

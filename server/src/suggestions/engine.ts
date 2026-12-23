@@ -34,6 +34,7 @@ import { resolveTrackToSpotify } from './resolver.js';
 export interface GenerateSuggestionsRequest {
   targetPlaylistId: string; // managed playlist id or '__draft__'
   seedArtist?: string;
+  seedGenre?: string;
   sources: {
     deezer: boolean;
     lastfm: boolean;
@@ -105,6 +106,16 @@ export async function generateSuggestionsForTarget(
   } else if (req.seedArtist?.trim()) {
     const q = req.seedArtist.trim().toLowerCase();
     const filtered = allTracks.filter((t) => t.primary_artist.toLowerCase().includes(q));
+    if (filtered.length > 0) seedPool = filtered;
+  } else if (req.seedGenre?.trim()) {
+    const g = req.seedGenre.trim().toLowerCase();
+    const filtered = allTracks.filter((t) => {
+      const genres = (JSON.parse(t.genres_json || '[]') as string[]).map((x) => x.toLowerCase());
+      const subgenres = (JSON.parse(t.subgenres_json || '[]') as string[]).map((x) =>
+        x.toLowerCase()
+      );
+      return genres.includes(g) || subgenres.includes(g);
+    });
     if (filtered.length > 0) seedPool = filtered;
   }
 
@@ -364,4 +375,48 @@ export async function pushCheckedSuggestionsToSpotify(options: {
     pushedCount: resolvedUris.length,
     unresolved,
   };
+}
+
+export async function likeCheckedSuggestionsOnSpotify(options: {
+  targetPlaylistId: string;
+  ids?: string[];
+  preferCanonicalAlbum?: boolean;
+}): Promise<{
+  likedCount: number;
+  unresolved: Array<{ title: string; artist: string }>;
+}> {
+  const allStaged = listStagedSuggestions(options.targetPlaylistId);
+  const targets =
+    options.ids && options.ids.length > 0
+      ? allStaged.filter((s) => options.ids!.includes(s.id))
+      : allStaged.filter((s) => s.checked === 1);
+
+  if (targets.length === 0) {
+    throw new Error('Select at least one suggested track to add to Liked Songs.');
+  }
+
+  const preferCanonical = options.preferCanonicalAlbum !== false;
+  const trackIds: string[] = [];
+  const unresolved: Array<{ title: string; artist: string }> = [];
+
+  for (const item of targets) {
+    const resolved = await resolveTrackToSpotify(item.title, item.artist, {
+      isrc: item.isrc,
+      preferCanonicalAlbum: preferCanonical,
+    });
+    if (resolved) {
+      const id = resolved.uri.replace(/^spotify:track:/, '');
+      if (id) trackIds.push(id);
+    } else {
+      unresolved.push({ title: item.title, artist: item.artist });
+    }
+  }
+
+  if (trackIds.length === 0) {
+    throw new Error('Could not resolve any selected tracks on Spotify.');
+  }
+
+  const { saveTracksToLikedSongs } = await import('../spotify.js');
+  await saveTracksToLikedSongs(trackIds);
+  return { likedCount: trackIds.length, unresolved };
 }

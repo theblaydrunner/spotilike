@@ -128,6 +128,42 @@ export interface AiPlaylistConcept {
   localMatchCount: number;
 }
 
+export interface LibraryAnalytics {
+  totalTracks: number;
+  enrichedCount: number;
+  enrichmentPct: number;
+  totalHours: number;
+  uniqueArtists: number;
+  duplicateClusterCount: number;
+  extraDuplicateTracks: number;
+  decades: Array<{ label: string; count: number }>;
+  topGenres: Array<{ label: string; count: number }>;
+  topMoods: Array<{ label: string; count: number }>;
+  topNationalities: Array<{ label: string; count: number }>;
+  topArtists: Array<{ label: string; count: number }>;
+  monthlyVelocity: Array<{ month: string; count: number }>;
+}
+
+export interface DuplicateCluster {
+  fingerprint: string;
+  canonicalTitle: string;
+  primaryArtist: string;
+  recommendedKeepId: string;
+  tracks: Array<{
+    id: string;
+    name: string;
+    primaryArtist: string;
+    albumName: string;
+    albumImageUrl: string;
+    releaseYear: number | null;
+    popularity: number;
+    addedAt: string;
+    externalUrl: string;
+    officialnessScore: number;
+    recommended: boolean;
+  }>;
+}
+
 export interface PlaylistPreset {
   key: string;
   name: string;
@@ -437,6 +473,7 @@ export const api = {
   generateSuggestions: (payload: {
     targetPlaylistId: string;
     seedArtist?: string;
+    seedGenre?: string;
     sources: { deezer: boolean; lastfm: boolean; ai: boolean };
     count: number;
     similarity: number;
@@ -486,6 +523,28 @@ export const api = {
     request<{ ok: boolean; concepts: AiPlaylistConcept[] }>('/api/suggestions/ai-concepts', {
       method: 'POST',
       body: JSON.stringify({ count }),
+    }),
+  likeSuggestionsOnSpotify: (payload: {
+    targetPlaylistId: string;
+    ids?: string[];
+    preferCanonicalAlbum: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      likedCount: number;
+      unresolved: Array<{ title: string; artist: string }>;
+    }>('/api/suggestions/like', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getAnalytics: () =>
+    request<{ analytics: LibraryAnalytics; recentLogs: SyncLog[] }>('/api/analytics'),
+  getDuplicateClusters: () =>
+    request<{ totalClusters: number; clusters: DuplicateCluster[] }>('/api/auditor/duplicates'),
+  consolidateDuplicates: (removeTrackIds: string[], alsoUnlikeOnSpotify = true) =>
+    request<{ ok: boolean; removedCount: number }>('/api/auditor/consolidate', {
+      method: 'POST',
+      body: JSON.stringify({ removeTrackIds, alsoUnlikeOnSpotify }),
     }),
   deletePlaylist: (id: string) =>
     request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {

@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
+  computeLibraryAnalytics,
+  findDuplicateEditionClusters,
+} from '../analytics.js';
+import {
   createBackupPayload,
   deleteServerSnapshot,
   listServerSnapshots,
@@ -69,6 +73,7 @@ import { syncAllEnabledPlaylists, syncManagedPlaylist } from '../rules/syncPlayl
 import { generateAiPlaylistConcepts } from '../suggestions/aiCurator.js';
 import {
   generateSuggestionsForTarget,
+  likeCheckedSuggestionsOnSpotify,
   pushCheckedSuggestionsToSpotify,
 } from '../suggestions/engine.js';
 import {
@@ -76,6 +81,7 @@ import {
   consumeOAuthState,
   exchangeCodeForTokens,
   getSpotifyCredentials,
+  removeTracksFromLikedSongs,
   resolveRedirectInfo,
 } from '../spotify.js';
 import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
@@ -742,6 +748,7 @@ apiRouter.post('/suggestions/generate', async (req, res) => {
   const body = req.body as {
     targetPlaylistId?: string;
     seedArtist?: string;
+    seedGenre?: string;
     sources?: { deezer?: boolean; lastfm?: boolean; ai?: boolean };
     count?: number;
     similarity?: number;
@@ -752,6 +759,7 @@ apiRouter.post('/suggestions/generate', async (req, res) => {
     const items = await generateSuggestionsForTarget({
       targetPlaylistId: body.targetPlaylistId || '__draft__',
       seedArtist: body.seedArtist,
+      seedGenre: body.seedGenre,
       sources: {
         deezer: body.sources?.deezer !== false,
         lastfm: Boolean(body.sources?.lastfm),
@@ -811,6 +819,72 @@ apiRouter.post('/suggestions/push', async (req, res) => {
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Push to Spotify failed.' });
+  }
+});
+
+apiRouter.post('/suggestions/like', async (req, res) => {
+  try {
+    const result = await likeCheckedSuggestionsOnSpotify({
+      targetPlaylistId: String(req.body?.targetPlaylistId || '__draft__'),
+      ids: Array.isArray(req.body?.ids) ? req.body.ids.map(String) : undefined,
+      preferCanonicalAlbum: req.body?.preferCanonicalAlbum !== false,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to save to Liked Songs.';
+    const friendly = /403/.test(msg)
+      ? 'Spotify returned 403 Forbidden — please reconnect Spotify once in Settings so Spotilike gets the new user-library-modify permission.'
+      : msg;
+    res.status(400).json({ error: friendly });
+  }
+});
+
+// --- Library Analytics & Duplicate Edition Auditor (v0.6.0) ---
+
+apiRouter.get('/analytics', (_req, res) => {
+  const allTracks = getAllTracks();
+  res.json({
+    analytics: computeLibraryAnalytics(allTracks),
+    recentLogs: getRecentSyncLogs(25),
+  });
+});
+
+apiRouter.get('/auditor/duplicates', (_req, res) => {
+  const allTracks = getAllTracks();
+  const clusters = findDuplicateEditionClusters(allTracks);
+  res.json({
+    totalClusters: clusters.length,
+    clusters,
+  });
+});
+
+apiRouter.post('/auditor/consolidate', async (req, res) => {
+  const removeIds = Array.isArray(req.body?.removeTrackIds)
+    ? req.body.removeTrackIds.map(String).filter(Boolean)
+    : [];
+  const alsoUnlikeOnSpotify = req.body?.alsoUnlikeOnSpotify !== false;
+
+  if (removeIds.length === 0) {
+    res.status(400).json({ error: 'removeTrackIds is required.' });
+    return;
+  }
+
+  try {
+    if (alsoUnlikeOnSpotify && getSpotifyAuth()) {
+      await removeTracksFromLikedSongs(removeIds);
+    }
+    const db = getDb();
+    const stmt = db.prepare('DELETE FROM tracks WHERE id = ?');
+    for (const id of removeIds) {
+      stmt.run(id);
+    }
+    res.json({ ok: true, removedCount: removeIds.length });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Consolidation failed.';
+    const friendly = /403/.test(msg)
+      ? 'Spotify returned 403 Forbidden — please reconnect Spotify once in Settings so Spotilike gets the user-library-modify permission.'
+      : msg;
+    res.status(400).json({ error: friendly });
   }
 });
 

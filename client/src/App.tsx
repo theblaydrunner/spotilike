@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { Analytics } from './pages/Analytics';
 import { Builder } from './pages/Builder';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
@@ -80,6 +81,7 @@ export function App() {
             element={<Suggestions status={status} refreshStatus={refreshStatus} />}
           />
           <Route path="/library" element={<Library />} />
+          <Route path="/analytics" element={<Analytics />} />
           <Route
             path="/settings"
             element={<Settings status={status} refreshStatus={refreshStatus} />}

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  type AiPlaylistConcept,
   type AppStatus,
   type LibraryTrack,
   type ManagedPlaylist,
@@ -37,7 +38,7 @@ interface PlaylistsProps {
 }
 
 const CATEGORY_TABS: Array<{
-  id: PlaylistCategory | 'misc';
+  id: PlaylistCategory | 'misc' | 'ai_suggested';
   label: string;
   icon: typeof Sparkles;
 }> = [
@@ -49,14 +50,17 @@ const CATEGORY_TABS: Array<{
   { id: 'latest', label: 'Latest N', icon: ListMusic },
   { id: 'randomized', label: 'Randomized', icon: Shuffle },
   { id: 'misc', label: 'Everything & Partitions', icon: Layers },
+  { id: 'ai_suggested', label: 'AI Suggested', icon: Sparkles },
 ];
 
 export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [managed, setManaged] = useState<ManagedPlaylist[]>([]);
   const [presets, setPresets] = useState<PlaylistPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<PlaylistCategory | 'misc'>('mood');
+  const [activeTab, setActiveTab] = useState<PlaylistCategory | 'misc' | 'ai_suggested'>('mood');
   const [search, setSearch] = useState('');
+  const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
+  const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +201,44 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     await loadData();
     await refreshStatus();
   };
+
+  const handleGenerateAiConcepts = async () => {
+    setError(null);
+    setLoadingAiConcepts(true);
+    try {
+      const res = await api.generateAiConcepts(6);
+      setAiConcepts(res.concepts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate AI playlist ideas');
+    } finally {
+      setLoadingAiConcepts(false);
+    }
+  };
+
+  const handleCreateAiConcept = async (concept: AiPlaylistConcept) => {
+    setError(null);
+    setBusyId(concept.name);
+    try {
+      await api.createPlaylist({
+        name: concept.name,
+        description: concept.description,
+        rule: { category: 'combination', groups: concept.groups },
+        filters: { dedupAlternateVersions: true, sortMode: 'interleave_artists' },
+        refreshCadence: 'live',
+        syncNow: Boolean(status?.spotifyConnected),
+      });
+      await loadData();
+      await refreshStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create AI playlist');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const hasAi = Boolean(
+    status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
+  );
 
   return (
     <div className="space-y-8">
@@ -408,46 +450,111 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           })}
         </div>
 
-        {/* Preset Cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredPresets.map((preset) => (
-            <div
-              key={preset.key}
-              className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-[#131822] p-4 transition hover:border-slate-700"
-            >
+        {/* Preset Cards or AI Suggested Tab */}
+        {activeTab === 'ai_suggested' ? (
+          <div className="space-y-4">
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 sm:flex-row sm:items-center">
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-white">{preset.name}</h3>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                      preset.matchCount > 0
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {preset.matchCount} songs
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">{preset.description}</p>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Sparkles className="h-4 w-4 text-amber-400" />
+                  AI Suggested Playlists (From Your Liked Songs)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Your connected AI invents unique playlist names, moods, and live Spotilike rules
+                  tailored to your library.
+                </p>
               </div>
-
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                  {preset.cadence} sync
-                </span>
-                <button
-                  type="button"
-                  disabled={busyId === preset.key}
-                  onClick={() => handleCreatePreset(preset)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {busyId === preset.key ? 'Creating...' : 'Create'}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={loadingAiConcepts || !hasAi}
+                onClick={handleGenerateAiConcepts}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-40 cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {loadingAiConcepts
+                  ? 'Brainstorming...'
+                  : hasAi
+                  ? 'Generate AI Playlists'
+                  : 'Configure AI in Settings'}
+              </button>
             </div>
-          ))}
-        </div>
+
+            {aiConcepts.length > 0 && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {aiConcepts.map((c) => (
+                  <div
+                    key={c.name}
+                    className="flex flex-col justify-between rounded-2xl border border-amber-500/20 bg-[#131822] p-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                          {c.vibe}
+                        </span>
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                          {c.localMatchCount} songs
+                        </span>
+                      </div>
+                      <h4 className="mt-2 text-sm font-semibold text-white">{c.name}</h4>
+                      <p className="mt-1 text-xs text-slate-400">{c.description}</p>
+                    </div>
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={busyId === c.name}
+                        onClick={() => handleCreateAiConcept(c)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {busyId === c.name ? 'Creating...' : 'Create'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredPresets.map((preset) => (
+              <div
+                key={preset.key}
+                className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-[#131822] p-4 transition hover:border-slate-700"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-white">{preset.name}</h3>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        preset.matchCount > 0
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                          : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {preset.matchCount} songs
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">{preset.description}</p>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                    {preset.cadence} sync
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyId === preset.key}
+                    onClick={() => handleCreatePreset(preset)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {busyId === preset.key ? 'Creating...' : 'Create'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Pin / Exclude Track Overrides Modal */}

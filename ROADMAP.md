@@ -92,15 +92,17 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v0.6.0` — Library Duplicate Auditor, Analytics & Sync Telemetry
-**Goal:** Solve Spotify's multi-edition/remaster clutter ("40 versions of Master of Puppets"), plus rich visual insights into your library and server health.
+## `v0.6.0` — Library Duplicate Auditor, Analytics, Sync Telemetry & Discover/Hub Polish ✅
+**Goal:** Solve Spotify's multi-edition/remaster clutter ("40 versions of Master of Puppets"), deliver rich visual insights into your library and server health, and refine the Playlists Hub & Discover workflow.
 
-- [ ] **Duplicate & Alternate-Version Auditor:**
+- [x] **Duplicate & Alternate-Version Auditor (`/analytics` → Duplicate Auditor):**
   - Groups liked songs by canonical `(title, artist)` to surface duplicate editions (Deluxe, Remaster, Compilation, Greatest Hits, Single, Live) side-by-side
-  - Lets you pick the **canonical edition** (e.g. standard studio album) and optionally consolidate/swap duplicates in Spotify Liked Songs with full preview & confirmation
-- [ ] Interactive Analytics Dashboard (Decades, Top Genres/Subgenres, Moods, Nationalities, Monthly Liking Velocity & Streaks, Enrichment Coverage)
-- [ ] Sync Activity Log & Health Panel (recent runs, tracks added/removed, API errors, retry controls)
-- [ ] Cleanup pass, GitHub release `v0.6.0`
+  - Highlights the **Recommended Canonical Studio Edition** and lets you safely keep your preferred version and clean duplicates from Spotify Liked Songs
+- [x] **Interactive Analytics Dashboard (`/analytics`):** Listening hours, unique artists, enrichment coverage, Decades, Top Genres, Top Artists, Moods, Nationalities, Monthly Liking Velocity, and Recent Sync Health log
+- [x] **Playlists Hub & Discover Refinements:**
+  - **AI Suggested** playlist concepts tab directly inside the **Playlists Hub** (`/playlists`)
+  - **Core Genre Focus** filter, **Sort Tabs** (*Best Match*, *Popular*, *Artist A–Z*), **`25`/`50`/`100` per-page pagination**, and **Add Directly to Spotify Liked Songs** (per-track heart + bulk Like Selected) in `/discover`
+- [x] Cleanup pass, tests, GitHub release `v0.6.0`
 
 ---
 

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Compass,
   ExternalLink,
+  Heart,
   Music,
   Pause,
   Play,
@@ -37,25 +38,30 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
   const [targetPlaylistId, setTargetPlaylistId] = useState('__draft__');
   const [newPlaylistName, setNewPlaylistName] = useState('Spotilike Discoveries');
   const [seedArtist, setSeedArtist] = useState('');
+  const [seedGenre, setSeedGenre] = useState('');
 
   const [useDeezer, setUseDeezer] = useState(true);
   const [useLastfm, setUseLastfm] = useState(false);
   const [useAi, setUseAi] = useState(false);
 
-  const [count, setCount] = useState(30);
+  const [count, setCount] = useState(50);
   const [similarity, setSimilarity] = useState(50);
   const [minPopularity, setMinPopularity] = useState(55);
   const [preferCanonicalAlbum, setPreferCanonicalAlbum] = useState(true);
 
-  // Staged suggestions & triage
+  // Staged suggestions, triage & pagination
   const [items, setItems] = useState<StagedSuggestion[]>([]);
   const [generating, setGenerating] = useState(false);
   const [pushing, setPushing] = useState(false);
+  const [liking, setLiking] = useState(false);
   const [artistFilter, setArtistFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'score' | 'popularity' | 'artist'>('score');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const [error, setError] = useState<string | null>(null);
+  const [likeNotice, setLikeNotice] = useState<string | null>(null);
   const [pushResult, setPushResult] = useState<{
     pushedCount: number;
     spotifyUrl: string;
@@ -116,21 +122,44 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
   const handleGenerate = async () => {
     setError(null);
     setPushResult(null);
+    setLikeNotice(null);
     setGenerating(true);
     try {
       const res = await api.generateSuggestions({
         targetPlaylistId,
         seedArtist: seedArtist.trim() || undefined,
+        seedGenre: seedGenre || undefined,
         sources: { deezer: useDeezer, lastfm: useLastfm, ai: useAi },
         count,
         similarity,
         minPopularity,
       });
       setItems(res.items);
+      setPage(1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate suggestions');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleLikeSelected = async (singleIds?: string[]) => {
+    setError(null);
+    setLikeNotice(null);
+    setLiking(true);
+    try {
+      const res = await api.likeSuggestionsOnSpotify({
+        targetPlaylistId,
+        ids: singleIds,
+        preferCanonicalAlbum,
+      });
+      setLikeNotice(
+        `Added ${res.likedCount} track${res.likedCount === 1 ? '' : 's'} directly to your Spotify Liked Songs!`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add to Liked Songs');
+    } finally {
+      setLiking(false);
     }
   };
 
@@ -184,6 +213,11 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
   }, [items, artistFilter, sourceFilter, sortBy]);
 
   const checkedCount = useMemo(() => items.filter((i) => i.checked).length, [items]);
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
+  const pagedItems = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return visibleItems.slice(start, start + pageSize);
+  }, [visibleItems, page, pageSize]);
 
   const handleBulkCheck = async (targetItems: StagedSuggestion[], checked: boolean) => {
     const ids = targetItems.map((i) => i.id);
@@ -299,6 +333,13 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
         </div>
       )}
 
+      {likeNotice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          <Heart className="h-4 w-4 fill-emerald-400 text-emerald-400" />
+          <span>{likeNotice}</span>
+        </div>
+      )}
+
       {pushResult && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
           <div className="flex items-center gap-2">
@@ -362,6 +403,43 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                   Staged tracks stay temporary until you check &amp; push them to this playlist.
                 </div>
               )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Optional Core Genre Focus
+                </label>
+                <select
+                  value={seedGenre}
+                  onChange={(e) => setSeedGenre(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white focus:border-emerald-500/60 focus:outline-none"
+                >
+                  <option value="">All Genres (Use Target Playlist)</option>
+                  {[
+                    'Rock',
+                    'Metal',
+                    'Hip Hop',
+                    'Rap',
+                    'Pop',
+                    'RnB',
+                    'Indie',
+                    'Electronic',
+                    'House',
+                    'Jazz',
+                    'Soul',
+                    'Funk',
+                    'Punk',
+                    'Grunge',
+                    'Reggae',
+                    'Country',
+                    'Folk',
+                    'Classical',
+                  ].map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300">
@@ -521,14 +599,43 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                     <option value="ai">AI Curator</option>
                   </select>
 
+                  <div className="inline-flex rounded-lg border border-slate-800 bg-[#0B0E14] p-0.5 text-xs">
+                    {(
+                      [
+                        ['score', 'Best Match'],
+                        ['popularity', 'Popular'],
+                        ['artist', 'Artist A–Z'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setSortBy(key);
+                          setPage(1);
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                          sortBy === key
+                            ? 'bg-emerald-500 text-slate-950 font-semibold'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
                   <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as 'score' | 'popularity' | 'artist')}
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
                     className="rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 py-1.5 text-xs text-slate-200"
                   >
-                    <option value="score">Sort: Best Match</option>
-                    <option value="popularity">Sort: Popularity</option>
-                    <option value="artist">Sort: Artist (A–Z)</option>
+                    <option value={25}>25 / page</option>
+                    <option value={50}>50 / page</option>
+                    <option value={100}>100 / page</option>
                   </select>
 
                   <button
@@ -570,19 +677,29 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
 
                   <button
                     type="button"
+                    disabled={checkedCount === 0 || liking || !status?.spotifyConnected}
+                    onClick={() => handleLikeSelected()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Heart className="h-3.5 w-3.5" />
+                    {liking ? 'Liking...' : `Like Selected (${checkedCount})`}
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={checkedCount === 0 || pushing || !status?.spotifyConnected}
                     onClick={handlePush}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    {pushing ? 'Resolving & Pushing...' : `Push Selected (${checkedCount})`}
+                    {pushing ? 'Resolving & Pushing...' : `Push to Playlist (${checkedCount})`}
                   </button>
                 </div>
               </div>
 
               {/* Color-Coded Staging List */}
               <div className="space-y-2">
-                {visibleItems.map((item) => {
+                {pagedItems.map((item) => {
                   const isConsensus = item.sources.length >= 2;
                   const isPlaying = playingId === item.id;
                   return (
@@ -668,6 +785,15 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
 
                         <button
                           type="button"
+                          title="Add directly to Spotify Liked Songs"
+                          disabled={liking || !status?.spotifyConnected}
+                          onClick={() => handleLikeSelected([item.id])}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-400 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Heart className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           title="Dismiss track (never suggest again)"
                           onClick={() => handleDismissTrack(item)}
                           className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
@@ -687,6 +813,33 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                   );
                 })}
               </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#131822] px-4 py-2.5 text-xs text-slate-400">
+                  <span>
+                    Page {page} of {totalPages} ({visibleItems.length} suggestions)
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-slate-800 px-3 py-1 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="rounded-lg border border-slate-800 px-3 py-1 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

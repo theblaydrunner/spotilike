@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-23
+
+### Added
+- **Library Analytics Dashboard (`/analytics`):** Interactive charts & KPIs covering Total Listening Hours, Unique Artists, Metadata Coverage %, Duplicate Editions count, Monthly Liking Velocity, Decades, Top Genres, Top Artists, Moods, Nationalities, and Recent Sync Health telemetry.
+- **Duplicate & Alternate-Version Auditor (`/analytics` → Duplicate Auditor):** Clusters duplicate editions of the same song in your Liked Songs (Studio Album vs. Remaster vs. Deluxe vs. Compilation vs. Live), highlights the **Recommended Canonical Studio Edition**, and lets you safely keep your chosen edition and clean duplicates from Spotify.
+- **Playlists Hub & Discover Polish:**
+  - Added **AI Suggested** playlist concepts tab directly inside the **Playlists Hub (`/playlists`)**.
+  - Added **Core Genre Focus** filter, **Sort Tabs** (*Best Match*, *Popular*, *Artist A–Z*), **`25`/`50`/`100` per-page pagination**, and **Add Directly to Spotify Liked Songs** (per-track heart icon + bulk *Like Selected* button) in `/discover`.
+- **Tests:** Added unit tests for duplicate edition clustering and library analytics aggregation (`17` passing tests total).
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

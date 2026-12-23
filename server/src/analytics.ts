@@ -1,0 +1,141 @@
+import type { TrackRecord } from './db.js';
+import {
+  canonicalTrackFingerprint,
+  scoreTrackOfficialness,
+} from './rules/filters.js';
+
+export interface DuplicateCluster {
+  fingerprint: string;
+  canonicalTitle: string;
+  primaryArtist: string;
+  recommendedKeepId: string;
+  tracks: Array<{
+    id: string;
+    name: string;
+    primaryArtist: string;
+    albumName: string;
+    albumImageUrl: string;
+    releaseYear: number | null;
+    popularity: number;
+    addedAt: string;
+    externalUrl: string;
+    officialnessScore: number;
+    recommended: boolean;
+  }>;
+}
+
+export function findDuplicateEditionClusters(allTracks: TrackRecord[]): DuplicateCluster[] {
+  const groups = new Map<string, TrackRecord[]>();
+  for (const t of allTracks) {
+    const fp = canonicalTrackFingerprint(t);
+    if (!fp || fp.startsWith('::')) continue;
+    const list = groups.get(fp) || [];
+    list.push(t);
+    groups.set(fp, list);
+  }
+
+  const clusters: DuplicateCluster[] = [];
+  for (const [fp, tracks] of groups.entries()) {
+    if (tracks.length < 2) continue;
+
+    const scored = tracks
+      .map((t) => ({
+        track: t,
+        score: scoreTrackOfficialness(t),
+      }))
+      .sort((a, b) => b.score - a.score);
+
+    const bestId = scored[0].track.id;
+    clusters.push({
+      fingerprint: fp,
+      canonicalTitle: scored[0].track.name,
+      primaryArtist: scored[0].track.primary_artist,
+      recommendedKeepId: bestId,
+      tracks: scored.map(({ track, score }) => ({
+        id: track.id,
+        name: track.name,
+        primaryArtist: track.primary_artist,
+        albumName: track.album_name,
+        albumImageUrl: track.album_image_url,
+        releaseYear: track.release_year,
+        popularity: track.popularity,
+        addedAt: track.added_at,
+        externalUrl: track.external_url,
+        officialnessScore: score,
+        recommended: track.id === bestId,
+      })),
+    });
+  }
+
+  return clusters.sort((a, b) => b.tracks.length - a.tracks.length);
+}
+
+export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
+  const decades = new Map<string, number>();
+  const genres = new Map<string, number>();
+  const moods = new Map<string, number>();
+  const nationalities = new Map<string, number>();
+  const artists = new Map<string, number>();
+  const monthlyVelocity = new Map<string, number>();
+
+  let totalDurationMs = 0;
+  let enrichedCount = 0;
+
+  for (const t of allTracks) {
+    totalDurationMs += t.duration_ms || 0;
+    if (t.enriched_at) enrichedCount += 1;
+
+    if (t.decade) decades.set(t.decade, (decades.get(t.decade) || 0) + 1);
+    if (t.nationality) nationalities.set(t.nationality, (nationalities.get(t.nationality) || 0) + 1);
+    if (t.primary_artist) artists.set(t.primary_artist, (artists.get(t.primary_artist) || 0) + 1);
+
+    const monthKey = (t.added_at || '').slice(0, 7); // YYYY-MM
+    if (/^\d{4}-\d{2}$/.test(monthKey)) {
+      monthlyVelocity.set(monthKey, (monthlyVelocity.get(monthKey) || 0) + 1);
+    }
+
+    for (const g of JSON.parse(t.genres_json || '[]') as string[]) {
+      genres.set(g, (genres.get(g) || 0) + 1);
+    }
+    for (const m of JSON.parse(t.moods_json || '[]') as string[]) {
+      moods.set(m, (moods.get(m) || 0) + 1);
+    }
+  }
+
+  const toSorted = (m: Map<string, number>, limit = 15) =>
+    Array.from(m.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
+
+  const decadesSorted = Array.from(decades.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  const velocitySorted = Array.from(monthlyVelocity.entries())
+    .map(([month, count]) => ({ month, count }))
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-18);
+
+  const duplicateClusters = findDuplicateEditionClusters(allTracks);
+  const extraDuplicateTracks = duplicateClusters.reduce(
+    (sum, c) => sum + (c.tracks.length - 1),
+    0
+  );
+
+  return {
+    totalTracks: allTracks.length,
+    enrichedCount,
+    enrichmentPct: allTracks.length > 0 ? Math.round((enrichedCount / allTracks.length) * 100) : 0,
+    totalHours: Math.round((totalDurationMs / 3_600_000) * 10) / 10,
+    uniqueArtists: artists.size,
+    duplicateClusterCount: duplicateClusters.length,
+    extraDuplicateTracks,
+    decades: decadesSorted,
+    topGenres: toSorted(genres, 15),
+    topMoods: toSorted(moods, 10),
+    topNationalities: toSorted(nationalities, 15),
+    topArtists: toSorted(artists, 15),
+    monthlyVelocity: velocitySorted,
+  };
+}

@@ -8,6 +8,7 @@ const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 
 export const SPOTIFY_SCOPES = [
   'user-library-read',
+  'user-library-modify',
   'user-read-email',
   'user-read-private',
   'playlist-read-private',
@@ -443,5 +444,25 @@ export async function replaceSpotifyPlaylistTracks(
   });
   if (uris.length > 100) {
     await addTracksToSpotifyPlaylist(playlistId, uris.slice(100));
+  }
+}
+
+export async function saveTracksToLikedSongs(trackIds: string[]): Promise<void> {
+  for (let i = 0; i < trackIds.length; i += 50) {
+    const batch = trackIds.slice(i, i + 50);
+    await spotifyFetch('/me/tracks', {
+      method: 'PUT',
+      body: JSON.stringify({ ids: batch }),
+    });
+  }
+}
+
+export async function removeTracksFromLikedSongs(trackIds: string[]): Promise<void> {
+  for (let i = 0; i < trackIds.length; i += 50) {
+    const batch = trackIds.slice(i, i + 50);
+    await spotifyFetch('/me/tracks', {
+      method: 'DELETE',
+      body: JSON.stringify({ ids: batch }),
+    });
   }
 }
