@@ -1419,6 +1419,7 @@ apiRouter.post('/dna/scan', async (req, res) => {
   const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
   const depth = req.body?.depth === 'deep' ? 'deep' : 'quick';
   const rotationOffset = Math.max(0, Number(req.body?.rotationOffset || 0));
+  const hideUnofficialCovers = req.body?.hideUnofficialCovers !== false;
   const sources = {
     deezer: req.body?.sources?.deezer !== false,
     listenbrainz: req.body?.sources?.listenbrainz !== false,
@@ -1435,6 +1436,7 @@ apiRouter.post('/dna/scan', async (req, res) => {
       sources,
       depth,
       rotationOffset,
+      hideUnofficialCovers,
     });
     res.json({ ok: true, report });
   } catch (err) {

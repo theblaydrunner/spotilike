@@ -43,6 +43,7 @@ export function PlaylistDnaPanel({
 }: PlaylistDnaPanelProps) {
   const [query, setQuery] = useState(initialQuery);
   const [depth, setDepth] = useState<'quick' | 'deep'>('quick');
+  const [hideUnofficialCovers, setHideUnofficialCovers] = useState(true);
   const [sources, setSources] = useState({ deezer: true, listenbrainz: true, spotify: true });
   const [rotationOffset, setRotationOffset] = useState(0);
   const [scanning, setScanning] = useState(false);
@@ -77,6 +78,7 @@ export function PlaylistDnaPanel({
         sources,
         depth,
         rotationOffset: nextOffset,
+        hideUnofficialCovers,
       });
       setReport(res.report);
       setRotationOffset(nextOffset);
@@ -228,7 +230,7 @@ export function PlaylistDnaPanel({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Any vibe, routine, or place — e.g. Beach Sunset, Breakfast Coffee, 2AM Night Drive..."
+              placeholder="Type ANYTHING — any vibe, game, routine, place, or genre (e.g. Beach Sunset, Boss Fight, 90s Gym)..."
               className="w-full rounded-xl border border-slate-800 bg-[#0B0E14] py-2.5 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
@@ -275,6 +277,15 @@ export function PlaylistDnaPanel({
                 {s.label}
               </label>
             ))}
+            <label className="inline-flex items-center gap-1.5 text-emerald-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hideUnofficialCovers}
+                onChange={(e) => setHideUnofficialCovers(e.target.checked)}
+                className="h-3.5 w-3.5 accent-emerald-500"
+              />
+              Hide Covers &amp; Unofficial Versions
+            </label>
           </div>
 
           <div className="inline-flex rounded-lg border border-slate-800 bg-[#0B0E14] p-0.5 text-[11px]">
@@ -285,7 +296,7 @@ export function PlaylistDnaPanel({
                 depth === 'quick' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400'
               }`}
             >
-              Quick (~12 playlists)
+              Wide (~20 playlists)
             </button>
             <button
               type="button"
@@ -294,7 +305,7 @@ export function PlaylistDnaPanel({
                 depth === 'deep' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400'
               }`}
             >
-              Deep (~22 playlists)
+              Deep (~36 playlists)
             </button>
           </div>
         </div>

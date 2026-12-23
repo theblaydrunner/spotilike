@@ -556,16 +556,19 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
             Create New Automated Playlist
           </h2>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter presets..."
-              className="w-56 rounded-xl border border-slate-800 bg-[#131822] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </div>
+          {activeTab !== 'dna' && activeTab !== 'ai_suggested' && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter built-in presets..."
+                title="Filters the 150+ built-in preset cards across all sections"
+                className="w-60 rounded-xl border border-slate-800 bg-[#131822] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+              />
+            </div>
+          )}
         </div>
 
         {/* Category Tabs — Grouped into Curated Vibes & Core Taxonomy */}

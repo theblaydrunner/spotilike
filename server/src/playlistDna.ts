@@ -71,6 +71,7 @@ export interface DnaNewDiscovery {
 
 export interface PlaylistDnaReport {
   query: string;
+  expandedQueries: string[];
   scannedPlaylists: ScannedPublicPlaylist[];
   totalTracksAnalyzed: number;
   libraryMatches: DnaLibraryMatch[];
@@ -85,6 +86,65 @@ export interface PlaylistDnaReport {
   };
   rotationOffset: number;
   scannedAt: string;
+}
+
+const UNOFFICIAL_COVER_PATTERN =
+  /\b(cover|tribute|karaoke|lullaby|lullabies|8[- ]?bit|16[- ]?bit|piano version|guitar cover|acoustic cover|metal cover|orchestral cover|epic version|slowed|sped up|nightcore|lo[- ]?fi version|instrumental version|made famous by|originally performed by|in the style of|ringtone|soundalike|re-?recorded|remix|bootleg)\b/i;
+
+const UNOFFICIAL_ARTIST_PATTERN =
+  /\b(karaoke|tribute|lullaby|8[- ]?bit|vitamin string quartet|piano guys|epikus|l'orchestra cinematique|samuel kim|jonathan young|caleb hyles|taylor davis|lindsey stirling|halocene|our last night|first to eleven|frog leap|leo moracchioli|rockabye baby|twinkle twinkle little rock star|midnite string quartet|covers?)\b/i;
+
+export function isLikelyUnofficialOrCover(item: {
+  title: string;
+  artist: string;
+  album: string;
+}): boolean {
+  const combined = `${item.title} ${item.album}`;
+  if (UNOFFICIAL_COVER_PATTERN.test(combined)) return true;
+  if (UNOFFICIAL_ARTIST_PATTERN.test(item.artist)) return true;
+  return false;
+}
+
+/**
+ * Expands a compound theme query like "Boss Fight & Gaming" or "Espresso & Sunrise"
+ * into multiple clean search terms so we consistently harvest 15-30+ public playlists.
+ */
+export function expandDnaSearchQueries(rawQuery: string): string[] {
+  const clean = rawQuery
+    .replace(/[()[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return [];
+
+  const out: string[] = [];
+  const add = (q: string) => {
+    const t = q.replace(/\s+/g, ' ').trim();
+    if (t.length >= 3 && !out.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      out.push(t);
+    }
+  };
+
+  // 1. Clean punctuation-free full query
+  const noAmp = clean.replace(/\s*[&/+–—-]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  add(noAmp);
+
+  // 2. Split on &, /, +, -, :
+  const parts = clean
+    .split(/\s*[&/+–—:-]\s*/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 3);
+  for (const p of parts) {
+    add(p);
+  }
+
+  // 3. If still only 1 query and it has 3+ words, add the first 2 words and last 2 words
+  const words = noAmp.split(' ').filter((w) => w.length >= 2);
+  if (out.length < 3 && words.length >= 3) {
+    add(words.slice(0, 2).join(' '));
+    add(words.slice(-2).join(' '));
+  }
+
+  return out.slice(0, 4);
 }
 
 // --- 1. Deezer Public & Editorial Playlist Harvester (Free, No Key) ---
@@ -368,20 +428,77 @@ export function synthesizePlaylistDna(
     tracks: HarvestedTrackItem[];
   }>,
   allLibraryTracks: TrackRecord[],
-  rotationOffset = 0
+  rotationOffset = 0,
+  options?: {
+    hideUnofficialCovers?: boolean;
+    expandedQueries?: string[];
+  }
 ): PlaylistDnaReport {
-  // Index user's Liked Songs by canonical fingerprint & normalized artist
+  const hideCovers = options?.hideUnofficialCovers !== false;
+
+  // Index user's Liked Songs by EVERY artist credit + canonical title (prevents multi-artist leaks)
   const libraryByFp = new Map<string, TrackRecord>();
+  const libraryByTitle = new Map<string, TrackRecord[]>();
   const libraryByArtist = new Map<string, TrackRecord[]>();
 
   for (const t of allLibraryTracks) {
-    const fp = canonicalTrackFingerprint(t);
-    if (!libraryByFp.has(fp)) libraryByFp.set(fp, t);
-    const aNorm = normalizeArtistSimple(t.primary_artist);
-    const arr = libraryByArtist.get(aNorm) || [];
-    arr.push(t);
-    libraryByArtist.set(aNorm, arr);
+    const primaryFp = canonicalTrackFingerprint(t);
+    if (!libraryByFp.has(primaryFp)) libraryByFp.set(primaryFp, t);
+
+    const titleKey = primaryFp.split('::')[0] || '';
+    if (titleKey) {
+      const tArr = libraryByTitle.get(titleKey) || [];
+      tArr.push(t);
+      libraryByTitle.set(titleKey, tArr);
+    }
+
+    const allArtists: string[] = [t.primary_artist];
+    try {
+      const parsed = JSON.parse(t.artists_json || '[]');
+      if (Array.isArray(parsed)) {
+        for (const a of parsed) {
+          if (typeof a === 'string' && a.trim()) allArtists.push(a.trim());
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    for (const artistName of allArtists) {
+      const fp = canonicalTrackFingerprint({ name: t.name, primary_artist: artistName });
+      if (!libraryByFp.has(fp)) libraryByFp.set(fp, t);
+      const aNorm = normalizeArtistSimple(artistName);
+      if (aNorm) {
+        const arr = libraryByArtist.get(aNorm) || [];
+        if (!arr.some((x) => x.id === t.id)) arr.push(t);
+        libraryByArtist.set(aNorm, arr);
+      }
+    }
   }
+
+  const findOwnedTrack = (title: string, artist: string): TrackRecord | null => {
+    const fp = canonicalTrackFingerprint({ name: title, primary_artist: artist });
+    const exact = libraryByFp.get(fp);
+    if (exact) return exact;
+
+    const titleKey = fp.split('::')[0] || '';
+    const artistNorm = normalizeArtistSimple(artist);
+    const sameTitle = libraryByTitle.get(titleKey);
+    if (!sameTitle || sameTitle.length === 0) return null;
+
+    // Match if any artist token overlaps (handles "Masayoshi Soken" vs "Masayoshi Soken, Final Fantasy XVI")
+    for (const candidate of sameTitle) {
+      const candArtistNorm = normalizeArtistSimple(candidate.primary_artist);
+      if (
+        candArtistNorm &&
+        artistNorm &&
+        (candArtistNorm.includes(artistNorm) || artistNorm.includes(candArtistNorm))
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  };
 
   let totalTracksAnalyzed = 0;
   const bpmValues: number[] = [];
@@ -427,7 +544,7 @@ export function synthesizePlaylistDna(
         artistHits.set(aNorm, ae);
       }
 
-      const owned = libraryByFp.get(fp);
+      const owned = findOwnedTrack(item.title, item.artist);
       if (owned) {
         overlapCount += 1;
         const hit = exactLibraryHits.get(owned.id) || {
@@ -437,6 +554,13 @@ export function synthesizePlaylistDna(
         hit.playlists.add(pl.name);
         exactLibraryHits.set(owned.id, hit);
       } else {
+        // Filter out unofficial covers/remixes & covers of titles the user already owns
+        const titleKey = fp.split('::')[0] || '';
+        const isCoverOfOwnedTitle =
+          hideCovers && titleKey.length >= 5 && libraryByTitle.has(titleKey);
+        if (isCoverOfOwnedTitle || (hideCovers && isLikelyUnofficialOrCover(item))) {
+          continue;
+        }
         const u = unownedAgg.get(fp) || {
           title: item.title,
           artist: item.artist,
@@ -606,6 +730,7 @@ export function synthesizePlaylistDna(
 
   return {
     query,
+    expandedQueries: options?.expandedQueries || [query],
     scannedPlaylists,
     totalTracksAnalyzed,
     libraryMatches: libraryMatches.slice(0, 120),
@@ -630,6 +755,7 @@ export async function runPublicPlaylistDnaScan(
     sources?: { deezer?: boolean; listenbrainz?: boolean; spotify?: boolean };
     depth?: 'quick' | 'deep';
     rotationOffset?: number;
+    hideUnofficialCovers?: boolean;
   }
 ): Promise<PlaylistDnaReport> {
   const cleanQuery = query.trim();
@@ -642,24 +768,59 @@ export async function runPublicPlaylistDnaScan(
   const useSpotify = options?.sources?.spotify !== false;
   const deep = options?.depth === 'deep';
   const offset = Math.max(0, options?.rotationOffset || 0);
+  const expandedQueries = expandDnaSearchQueries(cleanQuery);
 
-  const [dzRes, lbRes, spRes] = await Promise.all([
-    useDeezer
-      ? harvestDeezerPlaylists(cleanQuery, deep ? 10 : 6, offset)
-      : Promise.resolve({ playlists: [] }),
-    useListenBrainz
-      ? harvestListenBrainzPlaylists(cleanQuery, deep ? 6 : 4, offset)
-      : Promise.resolve({ playlists: [] }),
-    useSpotify
-      ? harvestSpotifyPublicPlaylists(cleanQuery, deep ? 6 : 4, offset)
-      : Promise.resolve({ playlists: [] }),
-  ]);
+  const dzPerQuery = deep ? 8 : 5;
+  const lbPerQuery = deep ? 5 : 3;
+  const spPerQuery = deep ? 5 : 3;
 
-  const combined = [
-    ...dzRes.playlists.map((p) => ({ ...p, source: 'deezer' as const })),
-    ...lbRes.playlists.map((p) => ({ ...p, source: 'listenbrainz' as const })),
-    ...spRes.playlists.map((p) => ({ ...p, source: 'spotify' as const })),
-  ];
+  const perQueryResults = await Promise.all(
+    expandedQueries.map(async (subQ) => {
+      const [dzRes, lbRes, spRes] = await Promise.all([
+        useDeezer
+          ? harvestDeezerPlaylists(subQ, dzPerQuery, offset)
+          : Promise.resolve({ playlists: [] }),
+        useListenBrainz
+          ? harvestListenBrainzPlaylists(subQ, lbPerQuery, offset)
+          : Promise.resolve({ playlists: [] }),
+        useSpotify
+          ? harvestSpotifyPublicPlaylists(subQ, spPerQuery, offset)
+          : Promise.resolve({ playlists: [] }),
+      ]);
+      return [
+        ...dzRes.playlists.map((p) => ({ ...p, source: 'deezer' as const })),
+        ...lbRes.playlists.map((p) => ({ ...p, source: 'listenbrainz' as const })),
+        ...spRes.playlists.map((p) => ({ ...p, source: 'spotify' as const })),
+      ];
+    })
+  );
 
-  return synthesizePlaylistDna(cleanQuery, combined, allLibraryTracks, offset);
+  // Deduplicate playlists by ID across expanded queries and cap cleanly
+  const maxTotalPlaylists = deep ? 36 : 20;
+  const seenPlaylistIds = new Set<string>();
+  const combined: Array<{
+    id: string;
+    source: DnaSource;
+    name: string;
+    creator: string;
+    description: string;
+    imageUrl: string;
+    externalUrl: string;
+    tracks: HarvestedTrackItem[];
+  }> = [];
+
+  for (const list of perQueryResults) {
+    for (const pl of list) {
+      if (seenPlaylistIds.has(pl.id)) continue;
+      seenPlaylistIds.add(pl.id);
+      combined.push(pl);
+      if (combined.length >= maxTotalPlaylists) break;
+    }
+    if (combined.length >= maxTotalPlaylists) break;
+  }
+
+  return synthesizePlaylistDna(cleanQuery, combined, allLibraryTracks, offset, {
+    hideUnofficialCovers: options?.hideUnofficialCovers !== false,
+    expandedQueries,
+  });
 }

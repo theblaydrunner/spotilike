@@ -856,6 +856,7 @@ export const api = {
     sources?: { deezer: boolean; listenbrainz: boolean; spotify: boolean };
     depth?: 'quick' | 'deep';
     rotationOffset?: number;
+    hideUnofficialCovers?: boolean;
   }) =>
     request<{ ok: boolean; report: PlaylistDnaReport }>('/api/dna/scan', {
       method: 'POST',

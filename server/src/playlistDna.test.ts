@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TrackRecord } from './db.js';
-import { synthesizePlaylistDna } from './playlistDna.js';
+import {
+  expandDnaSearchQueries,
+  isLikelyUnofficialOrCover,
+  synthesizePlaylistDna,
+} from './playlistDna.js';
 
 function mkTrack(overrides: Partial<TrackRecord>): TrackRecord {
   return {
     id: overrides.id || 't1',
     uri: `spotify:track:${overrides.id || 't1'}`,
     name: overrides.name || 'Track',
-    artists_json: JSON.stringify([overrides.primary_artist || 'Artist']),
+    artists_json:
+      overrides.artists_json || JSON.stringify([overrides.primary_artist || 'Artist']),
     primary_artist: overrides.primary_artist || 'Artist',
     primary_artist_id: 'a1',
     album_name: overrides.album_name || 'Album',
@@ -130,4 +135,69 @@ test('synthesizePlaylistDna ranks consensus matches, new crowd favorites, BPM, a
   assert.equal(report.newDiscoveries[0].playlistHits, 2);
   assert.equal(report.newDiscoveries[0].sources.length, 2);
   assert.ok(report.dnaSummary.suggestedRuleGroups.length > 0);
+});
+
+test('expandDnaSearchQueries expands compound themes and cover/owned filters block leaks', () => {
+  const expanded = expandDnaSearchQueries('Boss Fight & Gaming');
+  assert.deepEqual(expanded, ['Boss Fight Gaming', 'Boss Fight', 'Gaming']);
+
+  assert.equal(
+    isLikelyUnofficialOrCover({ title: 'Halo Theme', artist: 'Epikus', album: 'Epic Covers' }),
+    true
+  );
+
+  const library = [
+    mkTrack({
+      id: 'ff16',
+      name: 'Find the Flame',
+      primary_artist: 'Masayoshi Soken',
+      artists_json: JSON.stringify(['Masayoshi Soken', 'FINAL FANTASY XVI']),
+    }),
+  ];
+
+  const report = synthesizePlaylistDna(
+    'Boss Fight & Gaming',
+    [
+      {
+        id: 'dz:99',
+        source: 'deezer',
+        name: 'Boss Fight',
+        creator: 'User',
+        description: '',
+        imageUrl: '',
+        externalUrl: '',
+        tracks: [
+          {
+            title: 'Find the Flame',
+            artist: 'FINAL FANTASY XVI',
+            album: 'FFXVI OST',
+            bpm: null,
+            popularity: 70,
+            previewUrl: null,
+            coverUrl: null,
+            source: 'deezer',
+            playlistName: 'Boss Fight',
+          },
+          {
+            title: 'Halo Theme',
+            artist: 'Epikus',
+            album: 'Gaming Covers',
+            bpm: null,
+            popularity: 60,
+            previewUrl: null,
+            coverUrl: null,
+            source: 'deezer',
+            playlistName: 'Boss Fight',
+          },
+        ],
+      },
+    ],
+    library
+  );
+
+  // Find the Flame must be matched in Library Matches, NOT New Crowd Favorites
+  assert.equal(report.libraryMatches.length, 1);
+  assert.equal(report.libraryMatches[0].name, 'Find the Flame');
+  // Both Find the Flame and Halo Theme (Epikus cover) must be excluded from New Crowd Favorites
+  assert.equal(report.newDiscoveries.length, 0);
 });
