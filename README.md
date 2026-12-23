@@ -63,6 +63,10 @@ Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTT
 | **`v0.5.0`** | **Multi-Source Suggestions Engine** (Deezer + Last.fm + AI, Sliders, 30s Previews & AI Playlists) | ✅ Released |
 | **`v0.6.0`** | **Duplicate/Edition Auditor**, Library Analytics Dashboard & Discover/Hub Polish | ✅ Released |
 | **`v1.0.0`** | **Production Release:** iTunes Genres, ListenBrainz Similarity, Passcode Lock & Mobile Polish | ✅ Released |
+| **`v1.1.0`** | **Personal Play Counts:** 24/7 Play-History Poller, Streaming History Importer & Play-Count Dedup/Filters | ✅ Released |
+| **`v1.2.0`** | **Living Playlists & Flow:** Exile & Return, Unplayed Vault, 4x/Day Dayparting, True Smart Shuffle & BPM Curves | Planned |
+| **`v1.3.0`** | **Radar & Set Math:** Daylist/Discover Archiver, Album Completionist Radar, Orphan Likes & Venn/Subtract | Planned |
+| **`v1.4.0`** | **Visual Polish & Self-Healing:** Auto-Generated Spotify Cover Art & Greyed-Out Track Healer | Planned |
 
 Full milestone details live in [ROADMAP.md](ROADMAP.md).
 

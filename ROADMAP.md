@@ -116,3 +116,45 @@ This document tracks the full scope of works, version splits, and deliverables f
 - [x] One-click JSON backup/export, named server snapshots & Merge/Replace restore
 - [x] Full docs (`README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/*`) + GHCR multi-arch Docker image + copy-paste `docker-compose.yml`
 - [x] Final fluff audit & cleanup, 18 passing tests, GitHub release `v1.0.0`
+
+---
+
+## `v1.1.0` — Personal Play Counts & Streaming History Import ✅
+**Goal:** Bring real personal play counts into deduplication, rules, sorting, and analytics.
+
+- [x] 24/7 background Spotify Recently Played poller (`play_history` + `tracks.play_count`)
+- [x] Spotify Extended Streaming History JSON importer (`Streaming_History_Audio_*.json`, skips `< 30s` ignored)
+- [x] Play counts in Duplicate Auditor (*Prefer Studio Album* vs *Prefer Most Played*), Rule Builder (`Min`/`Max Play Count`, `Dedup Edition Priority`), Library Explorer, and Analytics (*Most Played Tracks*)
+- [x] Cleanup pass, 19 passing tests, GitHub release `v1.1.0`
+
+---
+
+## `v1.2.0` — Living Playlists & Anti-Fatigue Flow
+**Goal:** Turn your library into a self-rotating, time-aware listening engine that beats Spotify's biased shuffle.
+
+- [ ] **Exile & Return (Forgotten Gems):** Auto-surfaces tracks liked > 6 months ago with 0 plays in the last 90–180 days, rotating them out automatically once listened to
+- [ ] **The Unplayed Vault (Digital Archaeology):** Weekly rotating 25–50 tracks where `play_count === 0` and `added_at > 30 days ago`
+- [ ] **Self-Hosted Dayparting Playlist ("Spotilike Now"):** Single pinned Spotify playlist that rewrites itself 4x/day (Morning / Midday / Gym-Commute / Late Night) from your Liked Songs
+- [ ] **Anti-Fatigue "True Smart Shuffle":** Daily/weekly playlist reordering weighted against `last_played_at` + interleaved artists + decade spread (play with Spotify Shuffle OFF)
+- [ ] **Energy / BPM Curve Sequencing:** Warm-Up → Peak → Cool-Down bell curve and Ramp-Up flow sorting using Deezer BPM + Mood energy levels
+- [ ] Docs, tests, cleanup pass, GitHub release `v1.2.0`
+
+---
+
+## `v1.3.0` — Radar, Playlist Archiver & Set-Math Curation
+**Goal:** Never lose a rotating Spotify playlist, uncover missing deep cuts from albums you already love, and slice playlists with set math.
+
+- [ ] **Discover Weekly / Release Radar / Daylist Archiver:** Scheduled auto-snapshotting of rotating Spotify playlists into permanent archive playlists before Spotify wipes them
+- [ ] **Album Completionist Radar:** Spots studio albums where you've already liked 3+ tracks and surfaces the remaining tracks from those exact albums with 30s previews & 1-click Like/Add
+- [ ] **"Orphan Likes" Inbox View:** Dedicated Library filter showing Liked Songs not yet matched by any managed playlist
+- [ ] **Playlist Set Math (Venn / Overlap / Subtract):** Compare overlap between any 2+ playlists and support `MINUS` / `INTERSECT` rules (e.g. *Gym Mix MINUS Played in Last 14 Days*)
+- [ ] Docs, tests, cleanup pass, GitHub release `v1.3.0`
+
+---
+
+## `v1.4.0` — Designer Cover Art & Library Self-Healing
+**Goal:** Make your Spotify sidebar look designer-curated and automatically heal silently removed tracks.
+
+- [ ] **Auto-Generated Cohesive Cover Art:** Renders clean minimalist dark-mode cover art (custom typography + mood gradient + 2x2 top album collage) and uploads directly to Spotify (`PUT /v1/playlists/{id}/images`)
+- [ ] **Greyed-Out / Relinked Track Healer:** Flags unavailable/region-locked tracks in your Liked Songs & playlists and offers 1-click swaps to the active canonical studio edition
+- [ ] Docs, tests, cleanup pass, GitHub release `v1.4.0`
