@@ -3,6 +3,9 @@
 @layer base {
   body {
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #0b0e14;
+    color: #f1f5f9;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 }
 
@@ -19,4 +22,185 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
+}
+
+/* ==========================================================================
+   Spotilike v1.6.0 Curated Theme System (data-theme on <html>)
+   ========================================================================== */
+
+/* --- 1. Frosted Glass --- */
+html[data-theme="glass"] body,
+html[data-theme="glass"] .bg-\[\#0B0E14\] {
+  background-color: #07111c !important;
+  background-image:
+    radial-gradient(at 15% 15%, rgba(16, 185, 129, 0.22) 0px, transparent 50%),
+    radial-gradient(at 85% 20%, rgba(56, 189, 248, 0.18) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(168, 85, 247, 0.16) 0px, transparent 52%);
+  background-attachment: fixed;
+}
+html[data-theme="glass"] .bg-\[\#131822\],
+html[data-theme="glass"] .bg-\[\#131822\]\/50,
+html[data-theme="glass"] .bg-\[\#131822\]\/70,
+html[data-theme="glass"] .bg-\[\#0F141E\] {
+  background-color: rgba(15, 23, 42, 0.56) !important;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+html[data-theme="glass"] .border-slate-800,
+html[data-theme="glass"] .border-slate-800\/80,
+html[data-theme="glass"] .border-slate-800\/90 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html[data-theme="glass"] header,
+html[data-theme="glass"] aside {
+  background-color: rgba(7, 17, 28, 0.68) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+/* --- 2. Midnight Violet --- */
+html[data-theme="violet"] body,
+html[data-theme="violet"] .bg-\[\#0B0E14\] {
+  background-color: #0c0816 !important;
+  background-image: radial-gradient(at 80% 0%, rgba(168, 85, 247, 0.16) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+html[data-theme="violet"] .bg-\[\#131822\],
+html[data-theme="violet"] .bg-\[\#131822\]\/50,
+html[data-theme="violet"] .bg-\[\#131822\]\/70,
+html[data-theme="violet"] .bg-\[\#0F141E\] {
+  background-color: #161026 !important;
+}
+html[data-theme="violet"] .border-slate-800,
+html[data-theme="violet"] .border-slate-800\/80,
+html[data-theme="violet"] .border-slate-800\/90 {
+  border-color: rgba(139, 92, 246, 0.22) !important;
+}
+html[data-theme="violet"] header,
+html[data-theme="violet"] aside {
+  background-color: rgba(12, 8, 22, 0.9) !important;
+}
+
+/* --- 3. OLED Pure Black --- */
+html[data-theme="oled"] body,
+html[data-theme="oled"] .bg-\[\#0B0E14\] {
+  background-color: #000000 !important;
+}
+html[data-theme="oled"] .bg-\[\#131822\],
+html[data-theme="oled"] .bg-\[\#131822\]\/50,
+html[data-theme="oled"] .bg-\[\#131822\]\/70,
+html[data-theme="oled"] .bg-\[\#0F141E\] {
+  background-color: #090b10 !important;
+}
+html[data-theme="oled"] .border-slate-800,
+html[data-theme="oled"] .border-slate-800\/80,
+html[data-theme="oled"] .border-slate-800\/90 {
+  border-color: #1b2029 !important;
+}
+html[data-theme="oled"] header,
+html[data-theme="oled"] aside {
+  background-color: rgba(0, 0, 0, 0.94) !important;
+}
+
+/* --- 4. Warm Vinyl --- */
+html[data-theme="vinyl"] body,
+html[data-theme="vinyl"] .bg-\[\#0B0E14\] {
+  background-color: #110d0a !important;
+  background-image: radial-gradient(at 20% 0%, rgba(245, 158, 11, 0.1) 0px, transparent 55%);
+  background-attachment: fixed;
+}
+html[data-theme="vinyl"] .bg-\[\#131822\],
+html[data-theme="vinyl"] .bg-\[\#131822\]\/50,
+html[data-theme="vinyl"] .bg-\[\#131822\]\/70,
+html[data-theme="vinyl"] .bg-\[\#0F141E\] {
+  background-color: #1c1611 !important;
+}
+html[data-theme="vinyl"] .border-slate-800,
+html[data-theme="vinyl"] .border-slate-800\/80,
+html[data-theme="vinyl"] .border-slate-800\/90 {
+  border-color: #32261d !important;
+}
+html[data-theme="vinyl"] header,
+html[data-theme="vinyl"] aside {
+  background-color: rgba(17, 13, 10, 0.92) !important;
+}
+
+/* --- 5. Clean Light Mode --- */
+html[data-theme="light"] body,
+html[data-theme="light"] .bg-\[\#0B0E14\],
+html[data-theme="light"] .bg-\[\#0B0E14\]\/90 {
+  background-color: #f3f6fb !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] .bg-\[\#131822\],
+html[data-theme="light"] .bg-\[\#131822\]\/50,
+html[data-theme="light"] .bg-\[\#131822\]\/70,
+html[data-theme="light"] .bg-\[\#0F141E\] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+html[data-theme="light"] .bg-slate-900,
+html[data-theme="light"] .bg-slate-900\/70,
+html[data-theme="light"] .bg-slate-900\/90,
+html[data-theme="light"] .bg-slate-950,
+html[data-theme="light"] .bg-slate-950\/70 {
+  background-color: #f1f5f9 !important;
+}
+html[data-theme="light"] .bg-slate-800,
+html[data-theme="light"] .bg-slate-800\/80,
+html[data-theme="light"] .bg-slate-800\/90 {
+  background-color: #e2e8f0 !important;
+}
+html[data-theme="light"] .border-slate-800,
+html[data-theme="light"] .border-slate-800\/70,
+html[data-theme="light"] .border-slate-800\/80,
+html[data-theme="light"] .border-slate-800\/90,
+html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-slate-700\/80 {
+  border-color: #cbd5e1 !important;
+}
+html[data-theme="light"] .text-white {
+  color: #0f172a !important;
+}
+html[data-theme="light"] .bg-rose-500 .text-white,
+html[data-theme="light"] button.bg-rose-500,
+html[data-theme="light"] button.bg-emerald-600 {
+  color: #ffffff !important;
+}
+html[data-theme="light"] .text-slate-100,
+html[data-theme="light"] .text-slate-200 {
+  color: #1e293b !important;
+}
+html[data-theme="light"] .text-slate-300 {
+  color: #334155 !important;
+}
+html[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+html[data-theme="light"] .text-slate-500 {
+  color: #64748b !important;
+}
+html[data-theme="light"] .text-emerald-200,
+html[data-theme="light"] .text-emerald-300 {
+  color: #047857 !important;
+}
+html[data-theme="light"] .text-amber-200,
+html[data-theme="light"] .text-amber-300 {
+  color: #b45309 !important;
+}
+html[data-theme="light"] .text-sky-300 {
+  color: #0369a1 !important;
+}
+html[data-theme="light"] .text-rose-200,
+html[data-theme="light"] .text-rose-300 {
+  color: #be123c !important;
+}
+html[data-theme="light"] header,
+html[data-theme="light"] aside {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+}
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
 }

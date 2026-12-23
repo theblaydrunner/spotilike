@@ -171,3 +171,22 @@ This document tracks the full scope of works, version splits, and deliverables f
   - **Sonic Radar Sweep:** Rotating radar pulse illuminating clusters by Decade, Mood, or Genre
 - [x] **Interactive Actions:** Hover any node to spotlight its connected web; click to inspect tags/play counts & top tracks, or **Spawn a Live Playlist** directly from any cluster
 - [x] Cleanup pass, docs, GitHub release `v1.5.0`
+
+---
+
+## `v1.6.0` — Themes, Glassmorphism & Customizable Navigation Layout ✅
+**Goal:** Give Spotilike a fully customizable look-and-feel with multiple curated themes, glassmorphism, light mode, and flexible sidebar/topbar navigation.
+
+- [x] **Curated Theme Engine (Instant Live Switching + Saved Preference):**
+  - **Obsidian Emerald** (classic Spotilike dark)
+  - **Frosted Glass** (translucent backdrop-blur cards over an ambient mesh gradient)
+  - **Midnight Violet** (deep synthwave/violet glow)
+  - **OLED Pure Black** (true `#000000` high-contrast dark)
+  - **Warm Vinyl** (rich espresso & amber studio tones)
+  - **Clean Light Mode** (crisp daylight UI with high-contrast slate & emerald)
+- [x] **Navigation Layout Modes:**
+  - **Top Bar** (current horizontal header)
+  - **Left Sidebar** (Spotify-style vertical sidebar with full labels)
+  - **Collapsed Icon Rail / Auto-Hide Bar** (maximize screen real estate for Library, Analytics, and Sonic Brain)
+- [x] **Quick Theme & Layout Switcher** accessible both in Settings and via a 1-click palette toggle in the header/sidebar
+- [x] Docs, build verification, GitHub release `v1.6.0`

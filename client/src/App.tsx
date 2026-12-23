@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
 import { Suggestions } from './pages/Suggestions';
 import { api, type AppStatus } from './lib/api';
+import { ThemeProvider } from './lib/theme';
 
 export function App() {
   const [status, setStatus] = useState<AppStatus | null>(null);
@@ -119,8 +120,9 @@ export function App() {
   }
 
   return (
-    <BrowserRouter>
-      <Routes>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Routes>
         <Route
           element={
             <Layout
@@ -167,6 +169,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

@@ -3,6 +3,23 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-23
+
+### Added
+- **6 Curated Themes (Live Switching + Persisted):**
+  - **Obsidian Emerald** (classic Spotilike dark)
+  - **Frosted Glass** (translucent backdrop-blur glassmorphism cards over an ambient mesh gradient)
+  - **Midnight Violet** (deep synthwave indigo & neon violet glow)
+  - **OLED Pure Black** (true `#000000` high-contrast dark mode)
+  - **Warm Vinyl** (rich espresso studio tones & warm amber)
+  - **Clean Light** (crisp daylight UI with high-contrast slate)
+- **4 Navigation Layout Modes:** Switch seamlessly between **Top Bar**, **Left Sidebar** (Spotify-style vertical nav), **Icon Rail** (collapsed compact rail), and **Zen (Auto-Hide)** (distraction-free floating menu toggle).
+- **Quick Theme & Layout Popover:** 1-click palette button right in the header/sidebar + full Appearance section in `/settings`.
+- **Deduplicator History & 1-Click Undo (`/analytics`):** Every duplicate edition cleaned up is snapshotted in SQLite (`dedup_history`) with 1-click **Undo (Re-Like on Spotify)** and full metadata restoration.
+
+### Fixed
+- Migrated Spotify Liked Songs save/remove calls to the 2026 unified `/v1/me/library?uris=...` endpoint (handling empty `200 OK` responses cleanly) and fixed tab separation between Duplicate Auditor and Track Healer.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

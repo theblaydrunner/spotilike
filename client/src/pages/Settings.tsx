@@ -9,6 +9,7 @@ import {
   FlaskConical,
   HardDrive,
   LogOut,
+  Palette,
   Play,
   RefreshCw,
   RotateCcw,
@@ -20,6 +21,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { api, type AiProviderType, type AppStatus, type ServerSnapshotInfo } from '../lib/api';
+import { NAV_LAYOUT_OPTIONS, THEME_OPTIONS, useTheme } from '../lib/theme';
 
 interface SettingsProps {
   status: AppStatus | null;
@@ -35,6 +37,7 @@ const DEFAULT_MODELS: Record<AiProviderType, string> = {
 };
 
 export function Settings({ status, refreshStatus }: SettingsProps) {
+  const { theme, setTheme, navLayout, setNavLayout } = useTheme();
   // Spotify & sync state
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -380,6 +383,73 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
               </a>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Appearance & Navigation Layout */}
+      <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+            <Palette className="h-4 w-4 text-emerald-400" />
+            Appearance, Themes &amp; Navigation Layout
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Switch themes and navigation chrome instantly — saved automatically per browser.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-slate-300">Theme</div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {THEME_OPTIONS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTheme(t.id)}
+                className={`flex items-start gap-3 rounded-xl border p-3 text-left transition cursor-pointer ${
+                  theme === t.id
+                    ? 'border-emerald-500/70 bg-emerald-500/10'
+                    : 'border-slate-800 bg-[#0B0E14] hover:border-slate-700'
+                }`}
+              >
+                <div
+                  className="mt-0.5 h-7 w-7 shrink-0 rounded-lg border border-white/15 shadow-inner"
+                  style={{
+                    background: `linear-gradient(135deg, ${t.previewBg} 45%, ${t.previewAccent} 100%)`,
+                  }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white">{t.label}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-400 leading-snug">
+                    {t.description}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-slate-300">Navigation Bar Mode</div>
+          <div className="grid gap-2.5 sm:grid-cols-4">
+            {NAV_LAYOUT_OPTIONS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => setNavLayout(l.id)}
+                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                  navLayout === l.id
+                    ? 'border-emerald-500/70 bg-emerald-500/10'
+                    : 'border-slate-800 bg-[#0B0E14] hover:border-slate-700'
+                }`}
+              >
+                <div className="text-xs font-semibold text-white">{l.label}</div>
+                <div className="mt-0.5 text-[11px] text-slate-400 leading-snug">
+                  {l.description}
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

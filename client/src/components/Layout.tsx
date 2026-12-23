@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
   Brain,
   Compass,
   Disc3,
+  EyeOff,
   LayoutDashboard,
   Library,
   ListMusic,
   Lock,
   Menu,
+  Palette,
+  PanelLeft,
+  PanelLeftClose,
+  PanelTop,
   RefreshCw,
   Settings,
   SlidersHorizontal,
@@ -18,6 +23,12 @@ import {
   X,
 } from 'lucide-react';
 import { api, type AppStatus } from '../lib/api';
+import {
+  NAV_LAYOUT_OPTIONS,
+  THEME_OPTIONS,
+  useTheme,
+  type NavLayout,
+} from '../lib/theme';
 
 interface LayoutProps {
   status: AppStatus | null;
@@ -26,165 +37,402 @@ interface LayoutProps {
 }
 
 export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
+  const { theme, setTheme, navLayout, setNavLayout } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [zenDrawerOpen, setZenDrawerOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const syncing = status?.syncState.running;
 
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-      isActive
-        ? 'bg-slate-800/90 text-white border border-slate-700/80'
-        : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
-    }`;
+  useEffect(() => {
+    if (!appearanceOpen) return;
+    const handleClick = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setAppearanceOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [appearanceOpen]);
 
   const handleLock = async () => {
     await api.logoutLock();
     onLocked?.();
   };
 
-  const navLinks = (onClick?: () => void) => (
-    <>
-      <NavLink to="/" end className={navClass} onClick={onClick}>
-        <LayoutDashboard className="h-4 w-4" />
-        Dashboard
-      </NavLink>
-      <NavLink to="/playlists" className={navClass} onClick={onClick}>
-        <ListMusic className="h-4 w-4" />
-        Playlists
-      </NavLink>
-      <NavLink to="/builder" className={navClass} onClick={onClick}>
-        <SlidersHorizontal className="h-4 w-4" />
-        Rule Builder
-      </NavLink>
-      <NavLink to="/discover" className={navClass} onClick={onClick}>
-        <Compass className="h-4 w-4 text-amber-400" />
-        Discover
-      </NavLink>
-      <NavLink to="/radar" className={navClass} onClick={onClick}>
-        <Disc3 className="h-4 w-4 text-sky-400" />
-        Radar
-      </NavLink>
-      <NavLink to="/brain" className={navClass} onClick={onClick}>
-        <Brain className="h-4 w-4 text-emerald-400" />
-        Brain
-      </NavLink>
-      <NavLink to="/library" className={navClass} onClick={onClick}>
-        <Library className="h-4 w-4" />
-        Library
-      </NavLink>
-      <NavLink to="/analytics" className={navClass} onClick={onClick}>
-        <BarChart3 className="h-4 w-4" />
-        Analytics
-      </NavLink>
-      <NavLink to="/settings" className={navClass} onClick={onClick}>
-        <Settings className="h-4 w-4" />
-        Settings
-      </NavLink>
-      {!status?.setupCompleted && (
-        <NavLink to="/setup" className={navClass} onClick={onClick}>
-          <Wand2 className="h-4 w-4 text-amber-400" />
-          Setup Wizard
+  const items = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, iconClass: '' },
+    { to: '/playlists', label: 'Playlists', icon: ListMusic, end: false, iconClass: '' },
+    { to: '/builder', label: 'Rule Builder', icon: SlidersHorizontal, end: false, iconClass: '' },
+    { to: '/discover', label: 'Discover', icon: Compass, end: false, iconClass: 'text-amber-400' },
+    { to: '/radar', label: 'Radar', icon: Disc3, end: false, iconClass: 'text-sky-400' },
+    { to: '/brain', label: 'Brain', icon: Brain, end: false, iconClass: 'text-emerald-400' },
+    { to: '/library', label: 'Library', icon: Library, end: false, iconClass: '' },
+    { to: '/analytics', label: 'Analytics', icon: BarChart3, end: false, iconClass: '' },
+    { to: '/settings', label: 'Settings', icon: Settings, end: false, iconClass: '' },
+    ...(!status?.setupCompleted
+      ? [{ to: '/setup', label: 'Setup Wizard', icon: Wand2, end: false, iconClass: 'text-amber-400' }]
+      : []),
+  ];
+
+  const renderNavLinks = (compact = false, onClick?: () => void) =>
+    items.map((item) => {
+      const Icon = item.icon;
+      return (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          title={compact ? item.label : undefined}
+          onClick={onClick}
+          className={({ isActive }) =>
+            `flex items-center ${compact ? 'justify-center px-2.5' : 'gap-2.5 px-3'} rounded-lg py-2 text-sm font-medium transition-colors ${
+              isActive
+                ? 'bg-slate-800/90 text-white border border-slate-700/80'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
+            }`
+          }
+        >
+          <Icon className={`h-4 w-4 shrink-0 ${item.iconClass}`} />
+          {!compact && <span className="truncate">{item.label}</span>}
         </NavLink>
-      )}
-    </>
+      );
+    });
+
+  const appearancePopover = appearanceOpen && (
+    <div
+      ref={popoverRef}
+      className="fixed right-4 top-14 z-50 w-72 rounded-2xl border border-slate-800 bg-[#131822] p-4 shadow-2xl space-y-4"
+    >
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <Palette className="h-3.5 w-3.5 text-emerald-400" />
+          Theme &amp; Layout
+        </span>
+        <button
+          type="button"
+          onClick={() => setAppearanceOpen(false)}
+          className="rounded p-0.5 text-slate-400 hover:text-white cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-medium text-slate-400">Theme</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {THEME_OPTIONS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTheme(t.id)}
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition cursor-pointer ${
+                theme === t.id
+                  ? 'border-emerald-500/70 bg-emerald-500/10 text-white font-semibold'
+                  : 'border-slate-800 bg-[#0B0E14] text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <span
+                className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/20"
+                style={{
+                  background: `linear-gradient(135deg, ${t.previewBg} 45%, ${t.previewAccent} 100%)`,
+                }}
+              />
+              <span className="truncate">{t.label.split(' ')[0]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-medium text-slate-400">Navigation Layout</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {NAV_LAYOUT_OPTIONS.map((l) => {
+            const Icon =
+              l.id === 'topbar'
+                ? PanelTop
+                : l.id === 'sidebar'
+                ? PanelLeft
+                : l.id === 'rail'
+                ? PanelLeftClose
+                : EyeOff;
+            return (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => {
+                  setNavLayout(l.id as NavLayout);
+                  setAppearanceOpen(false);
+                }}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs transition cursor-pointer ${
+                  navLayout === l.id
+                    ? 'border-emerald-500/70 bg-emerald-500/10 text-white font-semibold'
+                    : 'border-slate-800 bg-[#0B0E14] text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span className="truncate">{l.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
+
+  const isSidebarMode = navLayout === 'sidebar' || navLayout === 'rail';
+  const isRail = navLayout === 'rail';
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0B0E14]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setMobileOpen((o) => !o)}
-              aria-label="Toggle navigation menu"
-              className="rounded-lg border border-slate-800 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden cursor-pointer"
-            >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
+      {appearancePopover}
 
-            <Link to="/" className="flex items-center gap-2.5 group">
-              <img
-                src="/favicon.svg"
-                alt="Spotilike"
-                className="h-8 w-8 rounded-lg shadow-md shadow-emerald-500/10"
-              />
-              <div className="flex items-baseline gap-2">
-                <span className="text-lg font-semibold tracking-tight text-white">spotilike</span>
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
-                  v{status?.version || '1.0.0'}
-                </span>
-              </div>
-            </Link>
+      {/* --- MODE 1: TOP BAR --- */}
+      {navLayout === 'topbar' && (
+        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0B0E14]/90 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setMobileOpen((o) => !o)}
+                aria-label="Toggle navigation menu"
+                className="rounded-lg border border-slate-800 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden cursor-pointer"
+              >
+                {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
 
-            <nav className="hidden lg:flex items-center gap-1">{navLinks()}</nav>
+              <Link to="/" className="flex items-center gap-2.5 group">
+                <img
+                  src="/favicon.svg"
+                  alt="Spotilike"
+                  className="h-8 w-8 rounded-lg shadow-md shadow-emerald-500/10"
+                />
+                <div className="flex items-baseline gap-2">
+                  <span className="text-lg font-semibold tracking-tight text-white">spotilike</span>
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                    v{status?.version || '1.6.0'}
+                  </span>
+                </div>
+              </Link>
+
+              <nav className="hidden lg:flex items-center gap-1">{renderNavLinks(false)}</nav>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {status?.spotifyConnected ? (
+                <>
+                  <button
+                    onClick={onSyncNow}
+                    disabled={syncing}
+                    className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                    {syncing
+                      ? `Syncing (${status.syncState.fetched}${
+                          status.syncState.totalEstimate ? `/${status.syncState.totalEstimate}` : ''
+                        })`
+                      : 'Live Sync'}
+                  </button>
+                  <div className="hidden sm:flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1 text-xs text-slate-300">
+                    {status.user?.avatarUrl ? (
+                      <img
+                        src={status.user.avatarUrl}
+                        alt={status.user.displayName}
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    )}
+                    <span className="max-w-[100px] truncate">{status.user?.displayName}</span>
+                  </div>
+                </>
+              ) : (
+                <Link
+                  to="/setup"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Connect Spotify
+                </Link>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAppearanceOpen((o) => !o)}
+                title="Theme & Layout"
+                className="rounded-full border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-emerald-400 cursor-pointer"
+              >
+                <Palette className="h-3.5 w-3.5" />
+              </button>
+
+              {status?.passcodeEnabled && (
+                <button
+                  type="button"
+                  onClick={handleLock}
+                  title="Lock Spotilike"
+                  className="rounded-full border border-slate-800 bg-slate-900 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {status?.spotifyConnected ? (
-              <>
+          {mobileOpen && (
+            <nav className="border-t border-slate-800/80 bg-[#0F141E] px-4 py-3 space-y-1 lg:hidden">
+              {renderNavLinks(false, () => setMobileOpen(false))}
+            </nav>
+          )}
+        </header>
+      )}
+
+      {/* --- MODE 2: ZEN / AUTO-HIDE FLOATING CONTROLS --- */}
+      {navLayout === 'hidden' && (
+        <>
+          <div className="fixed left-4 top-4 z-40 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setZenDrawerOpen((o) => !o)}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-[#131822]/90 px-3.5 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur hover:border-emerald-500/50 cursor-pointer"
+            >
+              {zenDrawerOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5 text-emerald-400" />}
+              Spotilike
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppearanceOpen((o) => !o)}
+              title="Theme & Layout"
+              className="rounded-full border border-slate-700/80 bg-[#131822]/90 p-2 text-slate-300 shadow-xl backdrop-blur hover:text-emerald-400 cursor-pointer"
+            >
+              <Palette className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {zenDrawerOpen && (
+            <div className="fixed inset-0 z-30 flex bg-black/50 backdrop-blur-xs">
+              <aside className="flex w-64 flex-col border-r border-slate-800 bg-[#0F141E] p-4 pt-16 space-y-1 shadow-2xl">
+                {renderNavLinks(false, () => setZenDrawerOpen(false))}
+                <div className="mt-auto pt-4 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNavLayout('topbar');
+                      setZenDrawerOpen(false);
+                    }}
+                    className="w-full rounded-lg border border-slate-800 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                  >
+                    Exit Zen Mode
+                  </button>
+                </div>
+              </aside>
+              <div className="flex-1" onClick={() => setZenDrawerOpen(false)} />
+            </div>
+          )}
+        </>
+      )}
+
+      {/* --- MAIN SHELL (supports Left Sidebar / Icon Rail / Top Bar / Zen) --- */}
+      <div className={`flex flex-1 ${isSidebarMode ? 'flex-col md:flex-row' : 'flex-col'}`}>
+        {isSidebarMode && (
+          <aside
+            className={`sticky top-0 z-30 flex shrink-0 flex-col border-b md:border-b-0 md:border-r border-slate-800/80 bg-[#0B0E14]/95 md:h-screen transition-all ${
+              isRail ? 'md:w-[72px]' : 'md:w-60'
+            }`}
+          >
+            <div
+              className={`flex items-center ${
+                isRail ? 'justify-center px-2' : 'justify-between px-4'
+              } py-4 border-b border-slate-800/70`}
+            >
+              <Link to="/" className="flex items-center gap-2.5">
+                <img
+                  src="/favicon.svg"
+                  alt="Spotilike"
+                  className="h-8 w-8 rounded-lg shadow-md shadow-emerald-500/10"
+                />
+                {!isRail && (
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-base font-semibold tracking-tight text-white">
+                      spotilike
+                    </span>
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                      v{status?.version || '1.6.0'}
+                    </span>
+                  </div>
+                )}
+              </Link>
+
+              {!isRail && (
+                <button
+                  type="button"
+                  onClick={() => setNavLayout('rail')}
+                  title="Collapse to Icon Rail"
+                  className="hidden md:inline-flex rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+              {renderNavLinks(isRail)}
+            </nav>
+
+            <div className="border-t border-slate-800/70 p-2.5 space-y-2">
+              {isRail && (
+                <button
+                  type="button"
+                  onClick={() => setNavLayout('sidebar')}
+                  title="Expand Sidebar"
+                  className="flex w-full items-center justify-center rounded-lg border border-slate-800 py-2 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  <PanelLeft className="h-4 w-4" />
+                </button>
+              )}
+
+              {status?.spotifyConnected && (
                 <button
                   onClick={onSyncNow}
                   disabled={syncing}
-                  className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
+                  title="Live Sync"
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 ${
+                    isRail ? 'p-2' : 'px-3 py-2'
+                  } text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer`}
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                  {syncing
-                    ? `Syncing (${status.syncState.fetched}${
-                        status.syncState.totalEstimate ? `/${status.syncState.totalEstimate}` : ''
-                      })`
-                    : 'Live Sync'}
+                  {!isRail && (syncing ? `Syncing (${status.syncState.fetched})` : 'Live Sync')}
                 </button>
-                <div className="hidden sm:flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1 text-xs text-slate-300">
-                  {status.user?.avatarUrl ? (
-                    <img
-                      src={status.user.avatarUrl}
-                      alt={status.user.displayName}
-                      className="h-5 w-5 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  )}
-                  <span className="max-w-[110px] truncate">{status.user?.displayName}</span>
-                </div>
-              </>
-            ) : (
-              <Link
-                to="/setup"
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Connect Spotify
-              </Link>
-            )}
+              )}
 
-            {status?.passcodeEnabled && (
               <button
                 type="button"
-                onClick={handleLock}
-                title="Lock Spotilike"
-                className="rounded-full border border-slate-800 bg-slate-900 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
+                onClick={() => setAppearanceOpen((o) => !o)}
+                title="Theme & Layout"
+                className={`flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 ${
+                  isRail ? 'p-2' : 'px-3 py-2'
+                } text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-emerald-400 cursor-pointer`}
               >
-                <Lock className="h-3.5 w-3.5" />
+                <Palette className="h-3.5 w-3.5" />
+                {!isRail && 'Theme & Layout'}
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Mobile Drawer */}
-        {mobileOpen && (
-          <nav className="border-t border-slate-800/80 bg-[#0F141E] px-4 py-3 space-y-1 lg:hidden">
-            {navLinks(() => setMobileOpen(false))}
-          </nav>
+            </div>
+          </aside>
         )}
-      </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
-        <Outlet />
-      </main>
+        <div className="flex flex-1 flex-col min-w-0">
+          <main
+            className={`mx-auto w-full flex-1 px-4 sm:px-6 ${
+              navLayout === 'hidden' ? 'max-w-[1440px] pt-16 pb-8' : 'max-w-7xl py-8'
+            }`}
+          >
+            <Outlet />
+          </main>
 
-      <footer className="border-t border-slate-800/70 py-5 text-center text-xs text-slate-500">
-        Spotilike v{status?.version || '1.0.0'} • Self-Hosted Live Spotify Liked Songs Manager
-      </footer>
+          <footer className="border-t border-slate-800/70 py-5 text-center text-xs text-slate-500">
+            Spotilike • Self-Hosted Spotify Liked Songs Manager • Data stored locally in SQLite
+          </footer>
+        </div>
+      </div>
     </div>
   );
 }
