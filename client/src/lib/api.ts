@@ -240,10 +240,26 @@ export interface DuplicateCluster {
   }>;
 }
 
+export type PresetSection =
+  | 'routines'
+  | 'places'
+  | 'scenarios'
+  | 'vibes'
+  | 'living'
+  | 'mood'
+  | 'genre'
+  | 'decade'
+  | 'nationality'
+  | 'liked_at'
+  | 'latest'
+  | 'randomized'
+  | 'misc';
+
 export interface PlaylistPreset {
   key: string;
   name: string;
   description: string;
+  section: PresetSection;
   category: PlaylistCategory;
   rule: PlaylistRule;
   filters?: PlaylistCurationFilters;
@@ -611,6 +627,11 @@ export const api = {
     request<{ ok: boolean; concepts: AiPlaylistConcept[] }>('/api/suggestions/ai-concepts', {
       method: 'POST',
       body: JSON.stringify({ count }),
+    }),
+  generateAiPromptPlaylist: (prompt: string) =>
+    request<{ ok: boolean; concept: AiPlaylistConcept }>('/api/suggestions/ai-prompt-playlist', {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
     }),
   likeSuggestionsOnSpotify: (payload: {
     targetPlaylistId: string;

@@ -106,7 +106,10 @@ import {
   type BrainFocus,
   type BrainNodeKind,
 } from '../brain.js';
-import { generateAiPlaylistConcepts } from '../suggestions/aiCurator.js';
+import {
+  generateAiPlaylistConcepts,
+  generatePlaylistFromPrompt,
+} from '../suggestions/aiCurator.js';
 import {
   generateSuggestionsForTarget,
   likeCheckedSuggestionsOnSpotify,
@@ -1426,6 +1429,28 @@ apiRouter.post('/suggestions/ai-concepts', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Failed to generate AI playlist concepts.',
+    });
+  }
+});
+
+apiRouter.post('/suggestions/ai-prompt-playlist', async (req, res) => {
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+  if (!prompt) {
+    res.status(400).json({ error: 'Please describe the vibe, time, place, or scenario.' });
+    return;
+  }
+  try {
+    const settings = getEnrichmentSettings();
+    const allTracks = getAllTracks();
+    const concept = await generatePlaylistFromPrompt(settings.ai, allTracks, prompt);
+    const matched = evaluatePlaylistWithCuration(
+      { category: 'combination', groups: concept.groups },
+      allTracks
+    ).tracks.length;
+    res.json({ ok: true, concept: { ...concept, localMatchCount: matched } });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to generate playlist from prompt.',
     });
   }
 });

@@ -3,6 +3,18 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-23
+
+### Added
+- **Expanded Playlists Hub — 42 New Thematic Presets Across 4 Curated Sections (`/playlists`):**
+  - **Routines & Times (10):** *Espresso & Sunrise*, *Mirror & Fits*, *Morning Commute*, *Deep Work Flow*, *The 5-Minute Brain Reset*, *Dinner & Kitchen Prep*, *Golden Hour Wind-Down*, *2AM Night Drive*, *3AM Insomnia*, *Rainy Sunday in Bed*.
+  - **Places & Destinations (10):** *Salt & Sun*, *Open Highway*, *Window Seat*, *Rainy Café*, *Rooftop Sunset*, *Neon City Walk*, *Cabin in the Woods*, *Poolside Lounge*, *Graffiti Alley at 2AM*, *The Diner at the Edge of Town*.
+  - **Activities & Scenarios (10):** *PR Attempt*, *Runner's High*, *House Party Warmup*, *Afterparty*, *Boss Fight & Gaming*, *Sunday Cleaning*, *Date Night*, *Walk Like You Own the Room*, *Creative Sprint*, *Hosting Dinner*.
+  - **Vibes & Aesthetics (12):** *Main Character Energy*, *Villain Arc*, *End Credits Scene*, *Dark Academia Library*, *Nostalgia Overdose*, *Rain on the Windshield*, *Velvet & Smoke*, *Midnight Cyberpunk*, *Euphoric Anthems*, *Acoustic Campfire*, *No-Skip Heavy Rotation*, *Sonic Time Capsule (2020s)*.
+- **Prompt-to-Playlist AI Studio (`/playlists` → AI Prompt Studio):** Type any custom vibe, time, place, or scenario (with 1-click example chips) and your connected AI builds a thematic playlist name, description, and live Spotilike rule matched against your library.
+- **Global Preset Search & Clean Names:** Searching in the Playlists Hub now searches across all 150+ presets at once, and redundant `"Likes"` suffixes have been removed from all preset titles.
+- **Tests:** Added preset catalog verification tests (`31` passing tests total).
+
 ## [1.7.0] - 2026-12-23
 
 ### Added

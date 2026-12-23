@@ -202,3 +202,13 @@ This document tracks the full scope of works, version splits, and deliverables f
 - [x] **Clean Product Copy & Tooltips:** Removed informal copy and added helpful navigation tooltips
 - [x] **Live Screenshots & GitHub Showcase:** Updated `README.md` with fresh screenshots and complete feature outlay
 - [x] Cleanup pass, build verification, GitHub release `v1.7.0`
+
+---
+
+## `v1.8.0` — Curated Playlists Hub Expansion & AI Prompt Studio ✅
+**Goal:** Move beyond basic genre sorting with 42 handcrafted thematic presets across daily routines, destinations, scenarios, and conceptual aesthetics — plus a Prompt-to-Playlist AI Studio.
+
+- [x] **4 New Curated Sections (42 Presets):** *Routines & Times*, *Places & Destinations*, *Activities & Scenarios*, and *Vibes & Aesthetics*
+- [x] **Prompt-to-Playlist AI Studio:** Natural-language prompt box + example chips to generate custom live rules from your library
+- [x] **Clean Naming & Global Search:** Removed redundant `"Likes"` suffixes from all preset names; search filters across all 150+ presets
+- [x] Docs, unit tests, build verification, GitHub release `v1.8.0`

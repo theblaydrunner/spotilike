@@ -5,12 +5,15 @@ import {
   Ban,
   Calendar,
   Clock,
+  Coffee,
   ExternalLink,
+  Flame,
   Folder,
   Globe,
   Image as ImageIcon,
   Layers,
   ListMusic,
+  MapPin,
   Music,
   Pause,
   Pin,
@@ -22,6 +25,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -30,8 +34,8 @@ import {
   type AppStatus,
   type LibraryTrack,
   type ManagedPlaylist,
-  type PlaylistCategory,
   type PlaylistPreset,
+  type PresetSection,
 } from '../lib/api';
 import { CoverDesignerModal } from '../components/CoverDesignerModal';
 
@@ -40,12 +44,18 @@ interface PlaylistsProps {
   refreshStatus: () => Promise<void>;
 }
 
-const CATEGORY_TABS: Array<{
-  id: PlaylistCategory | 'misc' | 'living' | 'ai_suggested';
-  label: string;
-  icon: typeof Sparkles;
-}> = [
-  { id: 'living', label: 'Living & Flow', icon: Sparkles },
+type HubTabId = PresetSection | 'ai_suggested';
+
+const CURATED_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
+  { id: 'routines', label: 'Routines & Times', icon: Coffee },
+  { id: 'places', label: 'Places & Destinations', icon: MapPin },
+  { id: 'scenarios', label: 'Activities & Scenarios', icon: Flame },
+  { id: 'vibes', label: 'Vibes & Aesthetics', icon: Sparkles },
+  { id: 'living', label: 'Living & Flow', icon: RefreshCw },
+  { id: 'ai_suggested', label: 'AI Prompt Studio', icon: Wand2 },
+];
+
+const TAXONOMY_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
   { id: 'mood', label: 'Mood', icon: Sparkles },
   { id: 'genre', label: 'Genre', icon: Music },
   { id: 'decade', label: 'Decade', icon: Calendar },
@@ -54,17 +64,19 @@ const CATEGORY_TABS: Array<{
   { id: 'latest', label: 'Latest N', icon: ListMusic },
   { id: 'randomized', label: 'Randomized', icon: Shuffle },
   { id: 'misc', label: 'Everything & Partitions', icon: Layers },
-  { id: 'ai_suggested', label: 'AI Suggested', icon: Sparkles },
 ];
 
 export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [managed, setManaged] = useState<ManagedPlaylist[]>([]);
   const [presets, setPresets] = useState<PlaylistPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<PlaylistCategory | 'misc' | 'living' | 'ai_suggested'>('living');
+  const [activeTab, setActiveTab] = useState<HubTabId>('routines');
   const [search, setSearch] = useState('');
   const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
   const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiPromptResult, setAiPromptResult] = useState<AiPlaylistConcept | null>(null);
+  const [loadingAiPrompt, setLoadingAiPrompt] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,17 +146,13 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   }, []);
 
   const filteredPresets = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return presets.filter((p) => {
-      const inTab =
-        activeTab === 'living'
-          ? p.key.startsWith('living:')
-          : activeTab === 'misc'
-          ? p.category === 'everything' || p.category === 'partition'
-          : !p.key.startsWith('living:') && p.category === activeTab;
-      if (!inTab) return false;
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+      // When searching, search across ALL sections so users can find any vibe/routine/genre instantly
+      if (q) {
+        return p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+      }
+      return p.section === activeTab;
     });
   }, [presets, activeTab, search]);
 
@@ -245,6 +253,21 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       setError(err instanceof Error ? err.message : 'Failed to generate AI playlist ideas');
     } finally {
       setLoadingAiConcepts(false);
+    }
+  };
+
+  const handleGenerateFromPrompt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiPrompt.trim()) return;
+    setError(null);
+    setLoadingAiPrompt(true);
+    try {
+      const res = await api.generateAiPromptPlaylist(aiPrompt.trim());
+      setAiPromptResult(res.concept);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to build playlist from prompt');
+    } finally {
+      setLoadingAiPrompt(false);
     }
   };
 
@@ -541,41 +564,168 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           </div>
         </div>
 
-        {/* Category Tabs */}
-        <div className="flex flex-wrap gap-2">
-          {CATEGORY_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
-                  active
-                    ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
+        {/* Category Tabs — Grouped into Curated Vibes & Core Taxonomy */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+              Curated
+            </span>
+            {CURATED_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id && !search.trim();
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveTab(tab.id);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+              Library
+            </span>
+            {TAXONOMY_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id && !search.trim();
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveTab(tab.id);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'border border-slate-800 bg-[#131822] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Preset Cards or AI Suggested Tab */}
-        {activeTab === 'ai_suggested' ? (
+        {/* Preset Cards or AI Prompt Studio Tab */}
+        {activeTab === 'ai_suggested' && !search.trim() ? (
           <div className="space-y-4">
+            {/* Custom AI Prompt Box */}
+            <form
+              onSubmit={handleGenerateFromPrompt}
+              className="rounded-2xl border border-emerald-500/25 bg-[#131822] p-5 space-y-3"
+            >
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Wand2 className="h-4 w-4 text-emerald-400" />
+                  Prompt-to-Playlist AI Studio
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Describe any vibe, time of day, place, or scenario — your connected AI will craft
+                  a thematic playlist title and live auto-updating rule from your library.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="e.g. Driving along the Amalfi Coast at sunset, or 90s rainy Tokyo arcade..."
+                  className="flex-1 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={loadingAiPrompt || !aiPrompt.trim() || !hasAi}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  {loadingAiPrompt ? 'Crafting...' : hasAi ? 'Build with AI' : 'Configure AI in Settings'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-500">Try:</span>
+                {[
+                  'Driving along the Amalfi Coast at sunset',
+                  'Rainy Tokyo arcade at midnight',
+                  'Heavy boxing gym warmup with zero slow songs',
+                  'Cozy Sunday morning pancakes & jazz',
+                ].map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => setAiPrompt(example)}
+                    className="rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 py-1 text-[11px] text-slate-300 hover:border-emerald-500/40 hover:text-white cursor-pointer"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+
+              {!hasAi && (
+                <div className="text-[11px] text-amber-300">
+                  Connect Gemini, Claude, OpenAI, or local Ollama in{' '}
+                  <Link to="/settings" className="font-semibold underline">
+                    Settings → Enrichment &amp; AI
+                  </Link>{' '}
+                  to enable AI playlist generation.
+                </div>
+              )}
+
+              {aiPromptResult && (
+                <div className="mt-3 flex flex-col justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 sm:flex-row sm:items-center">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        {aiPromptResult.vibe}
+                      </span>
+                      <span className="text-xs font-medium text-emerald-300">
+                        {aiPromptResult.localMatchCount} matching tracks in your library
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-semibold text-white">{aiPromptResult.name}</h4>
+                    <p className="text-xs text-slate-400">{aiPromptResult.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === aiPromptResult.name}
+                    onClick={() => handleCreateAiConcept(aiPromptResult)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {busyId === aiPromptResult.name ? 'Creating...' : 'Create & Sync'}
+                  </button>
+                </div>
+              )}
+            </form>
+
+            {/* Auto-Brainstorm 6 AI Concepts */}
             <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 sm:flex-row sm:items-center">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                   <Sparkles className="h-4 w-4 text-amber-400" />
-                  AI Suggested Playlists (From Your Liked Songs)
+                  Auto-Brainstorm AI Playlists (From Your Library)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  Your connected AI invents unique playlist names, moods, and live Spotilike rules
-                  tailored to your library.
+                  Let your AI analyze your top genres, moods, decades, and artists to invent 6
+                  bespoke playlist concepts automatically.
                 </p>
               </div>
               <button
@@ -588,7 +738,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 {loadingAiConcepts
                   ? 'Brainstorming...'
                   : hasAi
-                  ? 'Generate AI Playlists'
+                  ? 'Brainstorm 6 Ideas'
                   : 'Configure AI in Settings'}
               </button>
             </div>

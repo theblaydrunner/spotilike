@@ -198,3 +198,74 @@ Return ONLY a JSON array of ${conceptCount} objects with this exact shape:
     (c) => c.name && Array.isArray(c.groups) && c.groups.length > 0
   );
 }
+
+export async function generatePlaylistFromPrompt(
+  cfg: AiProviderConfig,
+  allTracks: TrackRecord[],
+  userPrompt: string
+): Promise<AiPlaylistConcept> {
+  if (cfg.provider === 'none') {
+    throw new Error('Configure an AI provider (Gemini, Claude, OpenAI, or Ollama) in Settings → Enrichment & AI first.');
+  }
+
+  const genreCounts = new Map<string, number>();
+  const moodCounts = new Map<string, number>();
+  const decadeCounts = new Map<string, number>();
+  const artistCounts = new Map<string, number>();
+
+  for (const t of allTracks) {
+    if (t.decade) decadeCounts.set(t.decade, (decadeCounts.get(t.decade) || 0) + 1);
+    artistCounts.set(t.primary_artist, (artistCounts.get(t.primary_artist) || 0) + 1);
+    for (const g of JSON.parse(t.genres_json || '[]') as string[]) {
+      genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
+    }
+    for (const m of JSON.parse(t.moods_json || '[]') as string[]) {
+      moodCounts.set(m, (moodCounts.get(m) || 0) + 1);
+    }
+  }
+
+  const top = (m: Map<string, number>, n: number) =>
+    Array.from(m.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, n)
+      .map(([k, v]) => `${k} (${v})`)
+      .join(', ');
+
+  const prompt = `You are an elite Spotify playlist curator. The user wants a custom live-updating playlist based on this prompt:
+"${userPrompt.trim()}"
+
+Build a playlist rule that matches songs from THIS user's actual library (${allTracks.length} tracks):
+- Available Genres: ${top(genreCounts, 20) || 'Rock, Pop, Electronic, Hip Hop, Indie'}
+- Available Moods: ${top(moodCounts, 8) || 'Chill, Upbeat, Moody, High Energy, Party, Beats'}
+- Available Decades: ${top(decadeCounts, 8) || '1980s, 1990s, 2000s, 2010s, 2020s'}
+- Top Artists: ${top(artistCounts, 30) || 'Various'}
+
+Use OR-of-AND rule groups so the playlist has strong, cohesive matches from their library (use exact genre/mood/decade/artist names from the lists above).
+Return ONLY a JSON array containing 1 object with this exact shape:
+[
+  {
+    "name": "Evocative Thematic Playlist Name (no 'Likes' suffix)",
+    "description": "1-sentence cinematic description of the vibe",
+    "vibe": "2-3 word vibe tag",
+    "groups": [
+      {
+        "conditions": [
+          {"field": "genre" | "mood" | "decade" | "nationality" | "artist", "value": "<exact value from lists above>"}
+        ]
+      }
+    ],
+    "sampleNewTracks": [
+      {"title": "Iconic unowned track fitting this prompt", "artist": "Artist Name"}
+    ]
+  }
+]`;
+
+  const raw = await callRawAiJson(cfg, prompt);
+  const parsed = extractJsonArray<AiPlaylistConcept>(raw).filter(
+    (c) => c.name && Array.isArray(c.groups) && c.groups.length > 0
+  );
+  if (parsed.length === 0) {
+    throw new Error('AI did not return a valid playlist rule. Try a slightly clearer prompt.');
+  }
+  return parsed[0];
+}
