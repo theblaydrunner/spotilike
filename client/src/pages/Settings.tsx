@@ -48,6 +48,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   // Enrichment state
   const [enrichmentAutoRun, setEnrichmentAutoRun] = useState(true);
   const [musicbrainzEnabled, setMusicbrainzEnabled] = useState(true);
+  const [itunesEnabled, setItunesEnabled] = useState(true);
+  const [passcodeEnabled, setPasscodeEnabled] = useState(false);
+  const [newPasscode, setNewPasscode] = useState('');
+  const [passcodeNotice, setPasscodeNotice] = useState<string | null>(null);
   const [lastfmApiKey, setLastfmApiKey] = useState('');
   const [hasLastfmKey, setHasLastfmKey] = useState(false);
   const [aiProvider, setAiProvider] = useState<AiProviderType>('none');
@@ -85,6 +89,8 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       setSyncInterval(s.syncIntervalMinutes);
       setEnrichmentAutoRun(s.enrichmentAutoRun);
       setMusicbrainzEnabled(s.musicbrainzEnabled);
+      setItunesEnabled(s.itunesEnabled);
+      setPasscodeEnabled(s.passcodeEnabled);
       setHasLastfmKey(s.hasLastfmApiKey);
       setAiProvider(s.aiProvider);
       setHasAiKey(s.hasAiApiKey);
@@ -114,6 +120,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     await api.saveSettings({
       enrichmentAutoRun,
       musicbrainzEnabled,
+      itunesEnabled,
       lastfmApiKey: lastfmApiKey || undefined,
       aiProvider,
       aiApiKey: aiApiKey || undefined,
@@ -409,11 +416,11 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
         )}
 
         {/* Free API toggles */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-4 py-3 cursor-pointer">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
             <div>
               <div className="text-xs font-semibold text-white">MusicBrainz (Free)</div>
-              <div className="text-[11px] text-slate-400">Artist nationality & canonical tags</div>
+              <div className="text-[11px] text-slate-400">Nationality &amp; tags</div>
             </div>
             <input
               type="checkbox"
@@ -422,10 +429,22 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
               className="h-4 w-4 accent-emerald-500"
             />
           </label>
-          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-4 py-3 cursor-pointer">
+          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
             <div>
-              <div className="text-xs font-semibold text-white">Auto-Enrich New Likes</div>
-              <div className="text-[11px] text-slate-400">Runs automatically after live syncs</div>
+              <div className="text-xs font-semibold text-white">iTunes Genres (Free)</div>
+              <div className="text-[11px] text-slate-400">Zero-key primary genres</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={itunesEnabled}
+              onChange={(e) => setItunesEnabled(e.target.checked)}
+              className="h-4 w-4 accent-emerald-500"
+            />
+          </label>
+          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-white">Auto-Enrich</div>
+              <div className="text-[11px] text-slate-400">Runs after live syncs</div>
             </div>
             <input
               type="checkbox"
@@ -779,6 +798,63 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Optional App Passcode Lock */}
+      <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-white">
+            Security: Optional App Passcode Lock
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Protect Spotilike with a passcode if you expose it behind an internet-facing reverse
+            proxy. Status:{' '}
+            <strong className={passcodeEnabled ? 'text-emerald-400' : 'text-slate-300'}>
+              {passcodeEnabled ? 'Enabled' : 'Disabled'}
+            </strong>
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="password"
+            value={newPasscode}
+            onChange={(e) => setNewPasscode(e.target.value)}
+            placeholder="Enter new passcode (min 4 chars)"
+            className="flex-1 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (newPasscode.trim().length < 4) {
+                setPasscodeNotice('Passcode must be at least 4 characters.');
+                return;
+              }
+              const res = await api.setPasscode(newPasscode.trim());
+              setPasscodeEnabled(res.enabled);
+              setNewPasscode('');
+              setPasscodeNotice('Passcode enabled.');
+              await refreshStatus();
+            }}
+            className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+          >
+            Set Passcode
+          </button>
+          {passcodeEnabled && (
+            <button
+              type="button"
+              onClick={async () => {
+                await api.setPasscode('');
+                setPasscodeEnabled(false);
+                setPasscodeNotice('Passcode removed.');
+                await refreshStatus();
+              }}
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+            >
+              Disable Lock
+            </button>
+          )}
+        </div>
+        {passcodeNotice && <div className="text-xs text-emerald-400">{passcodeNotice}</div>}
       </div>
     </div>
   );

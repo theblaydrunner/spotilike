@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-23
+
+### Added
+- **100% Free Zero-Key Enrichment & Discovery Out of the Box:**
+  - **iTunes Search Genre Enricher (`server/src/enrichment/itunes.ts`):** Free, zero-key primary genre enrichment enabled by default alongside MusicBrainz.
+  - **ListenBrainz Collaborative Similarity (`server/src/suggestions/listenbrainz.ts`):** Free, zero-key listener-backed artist similarity using cached MusicBrainz IDs — enabling 100% free multi-source **Consensus** discovery (**Deezer + ListenBrainz**) with zero API keys.
+- **Optional App Passcode Lock (`server/src/authLock.ts`):** Salted `scrypt` passcode hashing + signed `HttpOnly` 30-day session cookies and a sleek Lock Screen overlay for users exposing Spotilike via reverse proxy.
+- **Mobile Responsive Navigation Drawer:** Slide-down menu for smooth phone & tablet access across all 7 pages.
+- **Tests & Docs:** Updated `docs/ENRICHMENT_GUIDE.md`, `docs/SUGGESTIONS_ENGINE.md`, `ROADMAP.md`, and `README.md`; 18 passing unit tests.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

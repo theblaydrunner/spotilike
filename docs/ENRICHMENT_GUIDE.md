@@ -11,7 +11,10 @@ Because Spotify deprecated `/v1/audio-features` and trimmed catalog metadata for
 - Permanently cached per artist in the `artists_cache` table — if you have 40 Metallica tracks, MusicBrainz is only queried **once**.
 - Respects MusicBrainz's 1 request/second rate limit automatically.
 
-### 2. Last.fm (Optional • Free API Key)
+### 2. iTunes Search Genres (Enabled by Default • Free, No Key)
+- Queries Apple's free public iTunes Search API for clean, accurate **Primary Genres** (e.g. `Metal`, `Rock`, `Hip-Hop/Rap`, `Alternative`, `Electronic`, `R&B/Soul`) — zero API key or signup required.
+
+### 3. Last.fm (Optional • Free API Key)
 - Adds crowd-sourced **Genres, Subgenres, and Moods** from `track.getTopTags` (with `artist.getTopTags` fallback).
 - Get a free API key at [last.fm/api/account/create](https://www.last.fm/api/account/create), paste it in **Settings → Metadata Enrichment**, and click **Test Last.fm**.
 - Bonus: This same key will also power Last.fm track similarity in `v0.5.0`.

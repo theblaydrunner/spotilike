@@ -41,6 +41,7 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
   const [seedGenre, setSeedGenre] = useState('');
 
   const [useDeezer, setUseDeezer] = useState(true);
+  const [useListenBrainz, setUseListenBrainz] = useState(true);
   const [useLastfm, setUseLastfm] = useState(false);
   const [useAi, setUseAi] = useState(false);
 
@@ -129,7 +130,12 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
         targetPlaylistId,
         seedArtist: seedArtist.trim() || undefined,
         seedGenre: seedGenre || undefined,
-        sources: { deezer: useDeezer, lastfm: useLastfm, ai: useAi },
+        sources: {
+          deezer: useDeezer,
+          listenbrainz: useListenBrainz,
+          lastfm: useLastfm,
+          ai: useAi,
+        },
         count,
         similarity,
         minPopularity,
@@ -198,6 +204,7 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
       if (artistFilter && item.artist !== artistFilter) return false;
       if (sourceFilter === 'consensus' && item.sources.length < 2) return false;
       if (sourceFilter === 'deezer' && !item.sources.includes('deezer')) return false;
+      if (sourceFilter === 'listenbrainz' && !item.sources.includes('listenbrainz')) return false;
       if (sourceFilter === 'lastfm' && !item.sources.includes('lastfm')) return false;
       if (sourceFilter === 'ai' && !item.sources.some((s) => s.startsWith('ai:'))) return false;
       return true;
@@ -467,6 +474,15 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                 />
                 Deezer Similarity (Free + 30s Previews)
               </label>
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-1.5 text-xs text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useListenBrainz}
+                  onChange={(e) => setUseListenBrainz(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                ListenBrainz Similar (Free, No Key)
+              </label>
               <label
                 className={`inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-1.5 text-xs ${
                   hasLastfm ? 'text-slate-200 cursor-pointer' : 'text-slate-500 opacity-60'
@@ -595,6 +611,7 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                     <option value="all">All Sources</option>
                     <option value="consensus">Consensus (2+ Sources)</option>
                     <option value="deezer">Deezer</option>
+                    <option value="listenbrainz">ListenBrainz</option>
                     <option value="lastfm">Last.fm</option>
                     <option value="ai">AI Curator</option>
                   </select>

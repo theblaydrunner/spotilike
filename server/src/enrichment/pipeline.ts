@@ -12,6 +12,7 @@ import {
   type AiProviderType,
   type AiTrackTagOutput,
 } from './llm.js';
+import { lookupItunesGenre } from './itunes.js';
 import { lookupLastFmTags } from './lastfm.js';
 import { lookupArtistMusicBrainz } from './musicbrainz.js';
 import { uniqueStrings } from './taxonomy.js';
@@ -19,6 +20,7 @@ import { uniqueStrings } from './taxonomy.js';
 export interface EnrichmentSettings {
   autoRun: boolean;
   musicbrainzEnabled: boolean;
+  itunesEnabled: boolean;
   lastfmApiKey: string;
   ai: AiProviderConfig;
 }
@@ -61,6 +63,7 @@ export function getEnrichmentSettings(): EnrichmentSettings {
   return {
     autoRun: all.enrichment_auto_run !== 'false',
     musicbrainzEnabled: all.musicbrainz_enabled !== 'false',
+    itunesEnabled: all.itunes_enabled !== 'false',
     lastfmApiKey: (all.lastfm_api_key || '').trim(),
     ai: {
       provider,
@@ -120,6 +123,19 @@ async function enrichTrackCollection(tracks: TrackRecord[], settings: Enrichment
           sources.push('musicbrainz');
         } catch (err) {
           trackError = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      // 1b. iTunes Search (free, no key — reliable primary genre)
+      if (settings.itunesEnabled) {
+        try {
+          const it = await lookupItunesGenre(track.primary_artist, track.name);
+          genres.push(...it.genres);
+          subgenres.push(...it.subgenres);
+          moods.push(...it.moods);
+          if (it.primaryGenre) sources.push('itunes');
+        } catch {
+          // non-fatal
         }
       }
 

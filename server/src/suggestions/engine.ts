@@ -29,6 +29,7 @@ import {
   lookupDeezerPreview,
 } from './deezer.js';
 import { getLastFmSimilarTracks } from './lastfmSimilar.js';
+import { getListenBrainzTracksForArtist } from './listenbrainz.js';
 import { resolveTrackToSpotify } from './resolver.js';
 
 export interface GenerateSuggestionsRequest {
@@ -37,6 +38,7 @@ export interface GenerateSuggestionsRequest {
   seedGenre?: string;
   sources: {
     deezer: boolean;
+    listenbrainz: boolean;
     lastfm: boolean;
     ai: boolean;
   };
@@ -199,6 +201,34 @@ export async function generateSuggestionsForTarget(
           previewUrl: dt.previewUrl,
           coverUrl: dt.coverUrl,
           isrc: dt.isrc,
+        });
+      }
+    }
+  }
+
+  // 1b. ListenBrainz collaborative similarity (free, no key)
+  if (req.sources.listenbrainz) {
+    const seedArtists = req.seedArtist?.trim()
+      ? [req.seedArtist.trim()]
+      : Array.from(new Set(seeds.map((s) => s.primary_artist))).slice(0, 4);
+
+    for (const artistName of seedArtists) {
+      const lbTracks = await getListenBrainzTracksForArtist(artistName, {
+        similarityDepth: req.similarity,
+        maxPerArtist: 4,
+      });
+      for (const lt of lbTracks) {
+        addCandidate({
+          title: lt.title,
+          artist: lt.artist,
+          album: lt.album,
+          source: 'listenbrainz',
+          scoreDelta: 48 + Math.round(lt.popularity * 0.35),
+          popularity: lt.popularity,
+          bpm: lt.bpm,
+          previewUrl: lt.previewUrl,
+          coverUrl: lt.coverUrl,
+          isrc: lt.isrc,
         });
       }
     }

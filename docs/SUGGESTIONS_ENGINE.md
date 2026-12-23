@@ -5,8 +5,9 @@ Spotilike's **Discover (`/discover`)** tab lets you discover unowned tracks that
 ---
 
 ## 1. Multi-Source Similarity Backends
-Toggle or blend up to 3 independent discovery engines:
+Toggle or blend up to 4 independent discovery engines:
 - **Deezer Similarity (Free, No Key Required):** Uses Deezer's `/artist/{id}/radio`, `/artist/{id}/related`, and `/artist/{id}/top` endpoints, plus Deezer's `rank` popularity score and **30-second MP3 audio previews** (`preview`) right inside Spotilike!
+- **ListenBrainz Collaborative Similarity (Free, No Key Required):** Uses MetaBrainz's open-source listener co-occurrence graph (`labs.api.listenbrainz.org/similar-artists/json`) paired with cached MusicBrainz IDs — enabling 100% free **Consensus** discovery (**Deezer + ListenBrainz**) out of the box!
 - **Last.fm Similarity (Optional Free Key):** Uses `track.getSimilar` match scores (`0.0–1.0`) when a Last.fm API key is saved in **Settings**.
 - **AI Curator (Optional):** Uses your configured AI provider (Gemini, Claude, OpenAI, or Ollama/Custom) to recommend well-known vibe-matched tracks.
 - **Consensus Boost:** Tracks independently recommended by **2+ sources** receive a strong consensus boost and are highlighted with a green **Consensus** badge.

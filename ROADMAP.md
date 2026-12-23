@@ -106,11 +106,13 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v1.0.0` — Production Hardening & Public Self-Host Release
-**Goal:** Polished, secure, zero-friction public release ready for any homelab user.
+## `v1.0.0` — Production Hardening, Free Zero-Key Providers & Public Self-Host Release ✅
+**Goal:** Polished, secure, zero-friction public release ready for any homelab user — working 100% free out of the box with zero required third-party API keys.
 
-- [ ] Optional app passcode/login lock for internet-exposed reverse proxies
-- [ ] One-click JSON backup/export & restore for rules, overrides, and settings
-- [ ] Mobile & responsive UI polish pass
-- [ ] Full Homelab Reverse Proxy guides (Caddy, Nginx, Cloudflare Tunnel, Tailscale) + README screenshots
-- [ ] Final fluff audit & cleanup, GitHub release `v1.0.0`
+- [x] **iTunes Search Genre Enricher** (Free, no key, enabled by default) for accurate primary genres out of the box
+- [x] **ListenBrainz Collaborative Similarity** (Free, no key, enabled by default) for 100% free multi-source Consensus discovery alongside Deezer
+- [x] **Optional App Passcode Lock** (`scrypt` salted hash + signed `HttpOnly` session cookie) for internet-exposed reverse proxies
+- [x] **Mobile Responsive Navbar Drawer** for smooth phone & tablet navigation
+- [x] One-click JSON backup/export, named server snapshots & Merge/Replace restore
+- [x] Full docs (`README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/*`) + GHCR multi-arch Docker image + copy-paste `docker-compose.yml`
+- [x] Final fluff audit & cleanup, 18 passing tests, GitHub release `v1.0.0`

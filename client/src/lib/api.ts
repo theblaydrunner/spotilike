@@ -225,9 +225,11 @@ export interface AppStatus {
   enrichmentSummary: {
     autoRun: boolean;
     musicbrainzEnabled: boolean;
+    itunesEnabled: boolean;
     hasLastfmKey: boolean;
     aiProvider: AiProviderType;
   };
+  passcodeEnabled: boolean;
   managedPlaylistsCount: number;
   stats: {
     totalTracks: number;
@@ -250,7 +252,9 @@ export interface SettingsPayload {
   setupCompleted: boolean;
   enrichmentAutoRun: boolean;
   musicbrainzEnabled: boolean;
+  itunesEnabled: boolean;
   hasLastfmApiKey: boolean;
+  passcodeEnabled: boolean;
   aiProvider: AiProviderType;
   hasAiApiKey: boolean;
   aiModel: string;
@@ -318,6 +322,7 @@ export const api = {
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
     musicbrainzEnabled?: boolean;
+    itunesEnabled?: boolean;
     lastfmApiKey?: string;
     clearLastfmApiKey?: boolean;
     aiProvider?: AiProviderType;
@@ -474,7 +479,7 @@ export const api = {
     targetPlaylistId: string;
     seedArtist?: string;
     seedGenre?: string;
-    sources: { deezer: boolean; lastfm: boolean; ai: boolean };
+    sources: { deezer: boolean; listenbrainz: boolean; lastfm: boolean; ai: boolean };
     count: number;
     similarity: number;
     minPopularity: number;
@@ -545,6 +550,18 @@ export const api = {
     request<{ ok: boolean; removedCount: number }>('/api/auditor/consolidate', {
       method: 'POST',
       body: JSON.stringify({ removeTrackIds, alsoUnlikeOnSpotify }),
+    }),
+  getLockStatus: () => request<{ enabled: boolean; unlocked: boolean }>('/api/lock/status'),
+  unlockApp: (passcode: string) =>
+    request<{ ok: boolean; unlocked: boolean }>('/api/lock/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ passcode }),
+    }),
+  logoutLock: () => request<{ ok: boolean }>('/api/lock/logout', { method: 'POST' }),
+  setPasscode: (passcode: string) =>
+    request<{ ok: boolean; enabled: boolean }>('/api/lock/passcode', {
+      method: 'PUT',
+      body: JSON.stringify({ passcode }),
     }),
   deletePlaylist: (id: string) =>
     request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {

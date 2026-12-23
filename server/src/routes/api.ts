@@ -5,6 +5,15 @@ import {
   findDuplicateEditionClusters,
 } from '../analytics.js';
 import {
+  clearSessionCookie,
+  isPasscodeEnabled,
+  isRequestUnlocked,
+  requireUnlockedMiddleware,
+  setAppPasscode,
+  setSessionCookie,
+  verifyPasscode,
+} from '../authLock.js';
+import {
   createBackupPayload,
   deleteServerSnapshot,
   listServerSnapshots,
@@ -88,6 +97,48 @@ import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
 import { getSyncIntervalMinutes, startSyncWorker } from '../worker.js';
 
 export const apiRouter = Router();
+
+apiRouter.use(requireUnlockedMiddleware);
+
+// --- Optional App Passcode Lock (v1.0.0) ---
+
+apiRouter.get('/lock/status', (req, res) => {
+  res.json({
+    enabled: isPasscodeEnabled(),
+    unlocked: isRequestUnlocked(req),
+  });
+});
+
+apiRouter.post('/lock/unlock', (req, res) => {
+  if (!isPasscodeEnabled()) {
+    res.json({ ok: true, unlocked: true });
+    return;
+  }
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+  const stored = getSetting('app_passcode_hash') || '';
+  if (!verifyPasscode(passcode, stored)) {
+    res.status(401).json({ error: 'Incorrect passcode.' });
+    return;
+  }
+  setSessionCookie(res);
+  res.json({ ok: true, unlocked: true });
+});
+
+apiRouter.post('/lock/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+apiRouter.put('/lock/passcode', (req, res) => {
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+  setAppPasscode(passcode);
+  if (passcode.trim()) {
+    setSessionCookie(res);
+  } else {
+    clearSessionCookie(res);
+  }
+  res.json({ ok: true, enabled: isPasscodeEnabled() });
+});
 
 function formatTrackRow(r: TrackRecord) {
   return {
@@ -187,9 +238,11 @@ apiRouter.get('/status', (req, res) => {
     enrichmentSummary: {
       autoRun: enrichSettings.autoRun,
       musicbrainzEnabled: enrichSettings.musicbrainzEnabled,
+      itunesEnabled: enrichSettings.itunesEnabled,
       hasLastfmKey: Boolean(enrichSettings.lastfmApiKey),
       aiProvider: enrichSettings.ai.provider,
     },
+    passcodeEnabled: isPasscodeEnabled(),
     managedPlaylistsCount,
     stats,
     recentLogs: getRecentSyncLogs(10),
@@ -211,7 +264,9 @@ apiRouter.get('/settings', (req, res) => {
     setupCompleted: all.setup_completed === 'true',
     enrichmentAutoRun: enrich.autoRun,
     musicbrainzEnabled: enrich.musicbrainzEnabled,
+    itunesEnabled: enrich.itunesEnabled,
     hasLastfmApiKey: Boolean(enrich.lastfmApiKey),
+    passcodeEnabled: isPasscodeEnabled(),
     aiProvider: enrich.ai.provider,
     hasAiApiKey: Boolean(enrich.ai.apiKey),
     aiModel: enrich.ai.model,
@@ -228,6 +283,7 @@ apiRouter.put('/settings', (req, res) => {
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
     musicbrainzEnabled?: boolean;
+    itunesEnabled?: boolean;
     lastfmApiKey?: string;
     clearLastfmApiKey?: boolean;
     aiProvider?: AiProviderType;
@@ -260,6 +316,9 @@ apiRouter.put('/settings', (req, res) => {
   }
   if (typeof body.musicbrainzEnabled === 'boolean') {
     setSetting('musicbrainz_enabled', body.musicbrainzEnabled ? 'true' : 'false');
+  }
+  if (typeof body.itunesEnabled === 'boolean') {
+    setSetting('itunes_enabled', body.itunesEnabled ? 'true' : 'false');
   }
   if (body.clearLastfmApiKey) {
     setSetting('lastfm_api_key', '');
@@ -749,7 +808,7 @@ apiRouter.post('/suggestions/generate', async (req, res) => {
     targetPlaylistId?: string;
     seedArtist?: string;
     seedGenre?: string;
-    sources?: { deezer?: boolean; lastfm?: boolean; ai?: boolean };
+    sources?: { deezer?: boolean; listenbrainz?: boolean; lastfm?: boolean; ai?: boolean };
     count?: number;
     similarity?: number;
     minPopularity?: number;
@@ -762,6 +821,7 @@ apiRouter.post('/suggestions/generate', async (req, res) => {
       seedGenre: body.seedGenre,
       sources: {
         deezer: body.sources?.deezer !== false,
+        listenbrainz: body.sources?.listenbrainz !== false,
         lastfm: Boolean(body.sources?.lastfm),
         ai: Boolean(body.sources?.ai),
       },

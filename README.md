@@ -62,7 +62,7 @@ Run `docker compose up -d`, then open **`http://<server-ip>:8788`** (or your HTT
 | **`v0.4.0`** | Combination Rule Builder, Live Dry-Run, Variant/Dedup Filters, Overrides & Backups | ✅ Released |
 | **`v0.5.0`** | **Multi-Source Suggestions Engine** (Deezer + Last.fm + AI, Sliders, 30s Previews & AI Playlists) | ✅ Released |
 | **`v0.6.0`** | **Duplicate/Edition Auditor**, Library Analytics Dashboard & Discover/Hub Polish | ✅ Released |
-| **`v1.0.0`** | Production Hardening, Optional Passcode Lock, Backup/Export & Final Docs | Next Up |
+| **`v1.0.0`** | **Production Release:** iTunes Genres, ListenBrainz Similarity, Passcode Lock & Mobile Polish | ✅ Released |
 
 Full milestone details live in [ROADMAP.md](ROADMAP.md).
 
