@@ -38,10 +38,11 @@ interface PlaylistsProps {
 }
 
 const CATEGORY_TABS: Array<{
-  id: PlaylistCategory | 'misc' | 'ai_suggested';
+  id: PlaylistCategory | 'misc' | 'living' | 'ai_suggested';
   label: string;
   icon: typeof Sparkles;
 }> = [
+  { id: 'living', label: 'Living & Flow', icon: Sparkles },
   { id: 'mood', label: 'Mood', icon: Sparkles },
   { id: 'genre', label: 'Genre', icon: Music },
   { id: 'decade', label: 'Decade', icon: Calendar },
@@ -57,7 +58,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [managed, setManaged] = useState<ManagedPlaylist[]>([]);
   const [presets, setPresets] = useState<PlaylistPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<PlaylistCategory | 'misc' | 'ai_suggested'>('mood');
+  const [activeTab, setActiveTab] = useState<PlaylistCategory | 'misc' | 'living' | 'ai_suggested'>('living');
   const [search, setSearch] = useState('');
   const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
   const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
@@ -130,9 +131,11 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const filteredPresets = useMemo(() => {
     return presets.filter((p) => {
       const inTab =
-        activeTab === 'misc'
+        activeTab === 'living'
+          ? p.key.startsWith('living:')
+          : activeTab === 'misc'
           ? p.category === 'everything' || p.category === 'partition'
-          : p.category === activeTab;
+          : !p.key.startsWith('living:') && p.category === activeTab;
       if (!inTab) return false;
       if (!search.trim()) return true;
       const q = search.toLowerCase();
@@ -148,6 +151,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         name: preset.name,
         description: preset.description,
         rule: preset.rule,
+        filters: preset.filters,
         refreshCadence: preset.cadence,
         syncNow: Boolean(status?.spotifyConnected),
       });

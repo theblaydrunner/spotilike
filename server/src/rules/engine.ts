@@ -1,6 +1,8 @@
 import type { TrackRecord } from '../db.js';
 import {
   applyCurationFilters,
+  estimateTrackEnergy,
+  smartAntiFatigueShuffle,
   type CurationResult,
   type PlaylistCurationFilters,
 } from './filters.js';
@@ -15,7 +17,10 @@ export type PlaylistCategory =
   | 'randomized'
   | 'everything'
   | 'partition'
-  | 'combination';
+  | 'combination'
+  | 'exile_return'
+  | 'unplayed_vault'
+  | 'dayparting';
 
 export type ComboConditionField =
   | 'genre'
@@ -51,9 +56,27 @@ export interface PlaylistRule {
   count?: number;
   size?: number;
   partitionIndex?: number; // 1-based
-  cadence?: 'daily' | 'weekly';
+  cadence?: 'daily' | 'weekly' | 'dayparting';
+  // For exile_return & unplayed_vault
+  likedMinDaysAgo?: number;
+  unplayedDays?: number;
+  // For dayparting
+  timezoneOffsetHours?: number;
   // For combination (OR of AND-groups)
   groups?: ComboRuleGroup[];
+}
+
+export type DaypartSlot = 'morning' | 'midday' | 'afternoon' | 'night';
+
+export function getActiveDaypartSlot(now = new Date(), timezoneOffsetHours?: number): DaypartSlot {
+  const hour =
+    timezoneOffsetHours !== undefined && Number.isFinite(timezoneOffsetHours)
+      ? (((now.getUTCHours() + timezoneOffsetHours) % 24) + 24) % 24
+      : now.getHours();
+  if (hour >= 5 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 17) return 'midday';
+  if (hour >= 17 && hour < 22) return 'afternoon';
+  return 'night';
 }
 
 export interface TrackOverrideEntry {
@@ -270,6 +293,82 @@ export function evaluatePlaylistRule(
       );
     }
 
+    case 'exile_return': {
+      const likedMinDays = Math.max(1, rule.likedMinDaysAgo ?? 180);
+      const unplayedDays = Math.max(1, rule.unplayedDays ?? 90);
+      const count = Math.max(5, Math.min(200, rule.count ?? 40));
+      const nowMs = now.getTime();
+      const dayMs = 1000 * 60 * 60 * 24;
+
+      const eligible = sorted.filter((t) => {
+        const addedAgeDays = (nowMs - new Date(t.added_at).getTime()) / dayMs;
+        if (addedAgeDays < likedMinDays) return false;
+        if (!t.last_played_at) return true;
+        const lastPlayAgeDays = (nowMs - new Date(t.last_played_at).getTime()) / dayMs;
+        return lastPlayAgeDays >= unplayedDays;
+      });
+      return smartAntiFatigueShuffle(eligible, now).slice(0, count);
+    }
+
+    case 'unplayed_vault': {
+      const likedMinDays = Math.max(0, rule.likedMinDaysAgo ?? 30);
+      const count = Math.max(5, Math.min(200, rule.count ?? 30));
+      const nowMs = now.getTime();
+      const dayMs = 1000 * 60 * 60 * 24;
+
+      const eligible = sorted.filter((t) => {
+        if ((t.play_count || 0) > 0) return false;
+        const addedAgeDays = (nowMs - new Date(t.added_at).getTime()) / dayMs;
+        return addedAgeDays >= likedMinDays;
+      });
+      return smartAntiFatigueShuffle(eligible, now).slice(0, count);
+    }
+
+    case 'dayparting': {
+      const count = Math.max(10, Math.min(150, rule.count ?? 40));
+      const slot = getActiveDaypartSlot(now, rule.timezoneOffsetHours);
+      const slotPrefs: Record<DaypartSlot, { moods: string[]; genres: string[]; minE: number; maxE: number }> = {
+        morning: {
+          moods: ['chill', 'upbeat'],
+          genres: ['acoustic', 'folk', 'indie', 'pop', 'soul'],
+          minE: 25,
+          maxE: 75,
+        },
+        midday: {
+          moods: ['beats', 'upbeat', 'chill'],
+          genres: ['indie', 'electronic', 'jazz', 'rock', 'hip hop', 'funk'],
+          minE: 40,
+          maxE: 80,
+        },
+        afternoon: {
+          moods: ['high energy', 'party', 'beats'],
+          genres: ['metal', 'rock', 'hip hop', 'rap', 'drum and bass', 'punk', 'house', 'trap'],
+          minE: 65,
+          maxE: 100,
+        },
+        night: {
+          moods: ['moody', 'chill'],
+          genres: ['ambient', 'rnb', 'soul', 'electronic', 'indie', 'jazz'],
+          minE: 0,
+          maxE: 58,
+        },
+      };
+
+      const pref = slotPrefs[slot];
+      const matches = sorted.filter((t) => {
+        const moods = parseList(t.moods_json).map((m) => m.toLowerCase());
+        const genres = parseList(t.genres_json).map((g) => g.toLowerCase());
+        const energy = estimateTrackEnergy(t);
+        const tagHit =
+          moods.some((m) => pref.moods.includes(m)) ||
+          genres.some((g) => pref.genres.includes(g));
+        return tagHit || (energy >= pref.minE && energy <= pref.maxE);
+      });
+
+      const pool = matches.length >= 10 ? matches : sorted;
+      return smartAntiFatigueShuffle(pool, now).slice(0, count);
+    }
+
     default:
       return [];
   }
@@ -339,5 +438,11 @@ export function overflowPlaylistName(baseName: string, chunkIndex: number): stri
 }
 
 export function isReplaceModeRule(rule: PlaylistRule): boolean {
-  return rule.category === 'latest' || rule.category === 'randomized';
+  return (
+    rule.category === 'latest' ||
+    rule.category === 'randomized' ||
+    rule.category === 'exile_return' ||
+    rule.category === 'unplayed_vault' ||
+    rule.category === 'dayparting'
+  );
 }

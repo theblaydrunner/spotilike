@@ -589,7 +589,7 @@ apiRouter.post('/playlists', async (req, res) => {
     filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
-    refreshCadence?: 'live' | 'daily' | 'weekly';
+    refreshCadence?: 'live' | 'daily' | 'weekly' | 'dayparting';
     syncNow?: boolean;
   };
 

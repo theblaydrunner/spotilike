@@ -8,7 +8,10 @@ export type PlaylistSortMode =
   | 'popularity_desc'
   | 'plays_desc'
   | 'plays_asc'
-  | 'interleave_artists';
+  | 'interleave_artists'
+  | 'smart_shuffle'
+  | 'energy_ramp'
+  | 'energy_bell';
 
 export interface PlaylistCurationFilters {
   dedupAlternateVersions?: boolean;
@@ -142,6 +145,137 @@ export function interleaveByArtist(tracks: TrackRecord[]): TrackRecord[] {
   return result;
 }
 
+export function estimateTrackEnergy(track: TrackRecord): number {
+  let score = 50;
+  let signals = 0;
+
+  const moods: string[] = (() => {
+    try {
+      return JSON.parse(track.moods_json || '[]');
+    } catch {
+      return [];
+    }
+  })();
+  const genres: string[] = (() => {
+    try {
+      return JSON.parse(track.genres_json || '[]');
+    } catch {
+      return [];
+    }
+  })();
+
+  const moodEnergy: Record<string, number> = {
+    chill: 22,
+    moody: 38,
+    beats: 58,
+    upbeat: 72,
+    party: 84,
+    'high energy': 95,
+  };
+
+  for (const m of moods) {
+    const val = moodEnergy[m.toLowerCase()];
+    if (val !== undefined) {
+      score += val;
+      signals += 1;
+    }
+  }
+
+  const genreEnergy: Record<string, number> = {
+    ambient: 15,
+    classical: 20,
+    acoustic: 25,
+    folk: 32,
+    jazz: 38,
+    blues: 42,
+    rnb: 48,
+    soul: 50,
+    indie: 55,
+    pop: 65,
+    funk: 72,
+    disco: 76,
+    'hip hop': 74,
+    rap: 78,
+    trap: 80,
+    house: 82,
+    techno: 86,
+    trance: 84,
+    rock: 78,
+    grunge: 80,
+    punk: 90,
+    metal: 94,
+    'drum and bass': 94,
+    industrial: 90,
+  };
+
+  for (const g of genres) {
+    const val = genreEnergy[g.toLowerCase()];
+    if (val !== undefined) {
+      score += val;
+      signals += 1;
+    }
+  }
+
+  const base = signals > 0 ? Math.round((score - 50) / signals) : 50;
+  // Mild tie-breaker from popularity so unenriched tracks still have smooth gradients
+  return Math.max(5, Math.min(100, base + Math.round(((track.popularity || 50) - 50) * 0.1)));
+}
+
+/**
+ * Anti-Fatigue "True Smart Shuffle":
+ * Weights tracks AGAINST recently played timestamps + interleaves artists + spreads eras.
+ */
+export function smartAntiFatigueShuffle(tracks: TrackRecord[], now = new Date()): TrackRecord[] {
+  const nowMs = now.getTime();
+  const scored = tracks.map((t) => {
+    let freshnessBoost = 1.0;
+    if (t.last_played_at) {
+      const daysSince = (nowMs - new Date(t.last_played_at).getTime()) / (1000 * 60 * 60 * 24);
+      if (daysSince < 3) freshnessBoost = 0.12;
+      else if (daysSince < 14) freshnessBoost = 0.35;
+      else if (daysSince < 45) freshnessBoost = 0.7;
+      else freshnessBoost = 1.15;
+    } else {
+      freshnessBoost = 1.25; // Never-played tracks get priority
+    }
+    const weight = freshnessBoost * (0.65 + Math.random() * 0.7);
+    return { track: t, weight };
+  });
+
+  scored.sort((a, b) => b.weight - a.weight);
+  return interleaveByArtist(scored.map((s) => s.track));
+}
+
+/**
+ * Sequences tracks along an Energy Curve:
+ * - 'ramp': Warm-Up -> Peak (ascending energy)
+ * - 'bell': Warm-Up -> Peak (~60%) -> Cool-Down (smooth arc)
+ */
+export function sequenceEnergyCurve(
+  tracks: TrackRecord[],
+  shape: 'ramp' | 'bell'
+): TrackRecord[] {
+  if (tracks.length <= 2) return tracks;
+
+  const ascending = [...tracks].sort((a, b) => estimateTrackEnergy(a) - estimateTrackEnergy(b));
+  if (shape === 'ramp') {
+    return ascending;
+  }
+
+  // Bell curve: build up to peak around 60% of the playlist, then glide down
+  const up: TrackRecord[] = [];
+  const down: TrackRecord[] = [];
+  for (let i = 0; i < ascending.length; i++) {
+    // 3 out of 5 go to ramp-up side, 2 out of 5 to cool-down side
+    if (i % 5 === 1 || i % 5 === 3) {
+      down.unshift(ascending[i]);
+    } else {
+      up.push(ascending[i]);
+    }
+  }
+  return [...up, ...down];
+}
+
 export function applyCurationFilters(
   inputTracks: TrackRecord[],
   filters?: PlaylistCurationFilters | null
@@ -240,9 +374,15 @@ export function applyCurationFilters(
     current = capped;
   }
 
-  // 5. Artist interleaving (if requested, run after artist cap)
+  // 5. Flow sequencing (run after artist cap)
   if (sortMode === 'interleave_artists') {
     current = interleaveByArtist(current);
+  } else if (sortMode === 'smart_shuffle') {
+    current = smartAntiFatigueShuffle(current);
+  } else if (sortMode === 'energy_ramp') {
+    current = sequenceEnergyCurve(current, 'ramp');
+  } else if (sortMode === 'energy_bell') {
+    current = sequenceEnergyCurve(current, 'bell');
   }
 
   return {

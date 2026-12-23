@@ -1,6 +1,12 @@
 import type { TrackRecord } from '../db.js';
 import { CORE_GENRES, CORE_MOODS, COUNTRY_TO_NATIONALITY } from '../enrichment/taxonomy.js';
-import { evaluatePlaylistRule, getSeasonForMonth, type PlaylistCategory, type PlaylistRule } from './engine.js';
+import {
+  evaluatePlaylistRule,
+  getSeasonForMonth,
+  type PlaylistCategory,
+  type PlaylistRule,
+} from './engine.js';
+import type { PlaylistCurationFilters } from './filters.js';
 
 export interface PlaylistPreset {
   key: string;
@@ -8,7 +14,8 @@ export interface PlaylistPreset {
   description: string;
   category: PlaylistCategory;
   rule: PlaylistRule;
-  cadence: 'live' | 'daily' | 'weekly';
+  filters?: PlaylistCurationFilters;
+  cadence: 'live' | 'daily' | 'weekly' | 'dayparting';
   matchCount: number;
 }
 
@@ -36,10 +43,20 @@ export function buildPresetCatalog(allTracks: TrackRecord[], now = new Date()): 
     name: string,
     description: string,
     rule: PlaylistRule,
-    cadence: 'live' | 'daily' | 'weekly' = 'live'
+    cadence: 'live' | 'daily' | 'weekly' | 'dayparting' = 'live',
+    filters?: PlaylistCurationFilters
   ) => {
     const matchCount = evaluatePlaylistRule(rule, allTracks, now).length;
-    presets.push({ key, name, description, category: rule.category, rule, cadence, matchCount });
+    presets.push({
+      key,
+      name,
+      description,
+      category: rule.category,
+      rule,
+      filters,
+      cadence,
+      matchCount,
+    });
   };
 
   // Moods
@@ -153,6 +170,56 @@ export function buildPresetCatalog(allTracks: TrackRecord[], now = new Date()): 
       { category: 'partition', size, partitionIndex: 1 }
     );
   }
+
+  // Living Playlists & Anti-Fatigue Flow (v1.2.0)
+  add(
+    'living:dayparting',
+    'Spotilike Now (4x/Day Daylist)',
+    'Auto-shifts 4x daily (Morning, Midday Focus, Gym/Commute, Late Night) from your Liked Songs',
+    { category: 'dayparting', count: 40 },
+    'dayparting',
+    { dedupAlternateVersions: true, sortMode: 'smart_shuffle' }
+  );
+  add(
+    'living:exile_return',
+    'Exile & Return (Forgotten Gems)',
+    'Songs liked > 6 months ago with 0 plays in 90 days — rotates out once you listen',
+    { category: 'exile_return', likedMinDaysAgo: 180, unplayedDays: 90, count: 40 },
+    'daily',
+    { dedupAlternateVersions: true, sortMode: 'smart_shuffle' }
+  );
+  add(
+    'living:unplayed_vault',
+    'The Unplayed Vault',
+    'Weekly rotating 30 tracks you hearted > 30 days ago and have 0 recorded plays on',
+    { category: 'unplayed_vault', likedMinDaysAgo: 30, count: 30 },
+    'weekly',
+    { dedupAlternateVersions: true, sortMode: 'smart_shuffle' }
+  );
+  add(
+    'living:smart_shuffle_daily',
+    'Anti-Fatigue True Shuffle (50 Daily)',
+    'Weighted against recently played songs + interleaved artists — press Play with Shuffle OFF',
+    { category: 'randomized', count: 50, cadence: 'daily' },
+    'daily',
+    { dedupAlternateVersions: true, sortMode: 'smart_shuffle' }
+  );
+  add(
+    'living:energy_ramp',
+    'Gym Warm-Up → Peak (Energy Ramp)',
+    '40 liked songs sequenced smoothly from warm-up groove to peak intensity',
+    { category: 'randomized', count: 40, cadence: 'daily' },
+    'daily',
+    { dedupAlternateVersions: true, excludeSkits: true, sortMode: 'energy_ramp' }
+  );
+  add(
+    'living:energy_bell',
+    'Commute Arc (Warm-Up → Peak → Cool-Down)',
+    '40 liked songs sequenced along a smooth bell-curve energy arc',
+    { category: 'randomized', count: 40, cadence: 'daily' },
+    'daily',
+    { dedupAlternateVersions: true, excludeSkits: true, sortMode: 'energy_bell' }
+  );
 
   return presets;
 }

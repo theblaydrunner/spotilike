@@ -3,6 +3,18 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-23
+
+### Added
+- **Living & Flow Playlists Tab (`/playlists`):** 6 new 1-click self-rotating playlist presets:
+  - **Spotilike Now (4x/Day Daylist):** Rewrites itself at `07:00`, `12:00`, `17:00`, and `22:00` (Morning / Midday Focus / Gym-Commute / Late Night) from your Liked Songs.
+  - **Exile & Return (Forgotten Gems):** Surfaces songs liked > 6 months ago with 0 plays in 90 days — rotates them out automatically once you listen.
+  - **The Unplayed Vault:** Weekly rotating 30 tracks you hearted > 30 days ago with 0 recorded plays.
+  - **Anti-Fatigue True Shuffle (50 Daily):** Weighted against recently played tracks + interleaved artists so you can press Play with Spotify Shuffle OFF.
+  - **Gym Warm-Up → Peak (Energy Ramp)** & **Commute Arc (Energy Bell Curve):** Sequences tracks smoothly along an energy curve.
+- **New Flow Sort Modes in Rule Builder (`/builder`):** Added `True Smart Shuffle (Anti-Fatigue)`, `Energy Ramp-Up`, and `Energy Bell Curve`.
+- **Tests:** Added unit tests for Exile & Return, Unplayed Vault, Dayparting slots, Anti-Fatigue Shuffle, and Energy Curve sequencing (`22` passing tests total).
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

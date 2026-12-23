@@ -129,15 +129,15 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v1.2.0` — Living Playlists & Anti-Fatigue Flow
+## `v1.2.0` — Living Playlists & Anti-Fatigue Flow ✅
 **Goal:** Turn your library into a self-rotating, time-aware listening engine that beats Spotify's biased shuffle.
 
-- [ ] **Exile & Return (Forgotten Gems):** Auto-surfaces tracks liked > 6 months ago with 0 plays in the last 90–180 days, rotating them out automatically once listened to
-- [ ] **The Unplayed Vault (Digital Archaeology):** Weekly rotating 25–50 tracks where `play_count === 0` and `added_at > 30 days ago`
-- [ ] **Self-Hosted Dayparting Playlist ("Spotilike Now"):** Single pinned Spotify playlist that rewrites itself 4x/day (Morning / Midday / Gym-Commute / Late Night) from your Liked Songs
-- [ ] **Anti-Fatigue "True Smart Shuffle":** Daily/weekly playlist reordering weighted against `last_played_at` + interleaved artists + decade spread (play with Spotify Shuffle OFF)
-- [ ] **Energy / BPM Curve Sequencing:** Warm-Up → Peak → Cool-Down bell curve and Ramp-Up flow sorting using Deezer BPM + Mood energy levels
-- [ ] Docs, tests, cleanup pass, GitHub release `v1.2.0`
+- [x] **Exile & Return (Forgotten Gems):** Auto-surfaces tracks liked > 6 months ago with 0 plays in the last 90–180 days, rotating them out automatically once listened to
+- [x] **The Unplayed Vault (Digital Archaeology):** Weekly rotating 25–50 tracks where `play_count === 0` and `added_at > 30 days ago`
+- [x] **Self-Hosted Dayparting Playlist ("Spotilike Now"):** Single pinned Spotify playlist that rewrites itself 4x/day (Morning / Midday / Gym-Commute / Late Night) from your Liked Songs
+- [x] **Anti-Fatigue "True Smart Shuffle":** Daily/weekly playlist reordering weighted against `last_played_at` + interleaved artists + decade spread (play with Spotify Shuffle OFF)
+- [x] **Energy / BPM Curve Sequencing:** Warm-Up → Peak → Cool-Down bell curve and Ramp-Up flow sorting using mood & genre energy modeling
+- [x] Docs, tests, cleanup pass, GitHub release `v1.2.0`
 
 ---
 

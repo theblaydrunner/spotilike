@@ -441,6 +441,9 @@ export function Builder({ status, refreshStatus }: BuilderProps) {
                   className="mt-1.5 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-white focus:border-emerald-500/60 focus:outline-none"
                 >
                   <option value="interleave_artists">Interleaved Artists (Best Flow)</option>
+                  <option value="smart_shuffle">True Smart Shuffle (Anti-Fatigue)</option>
+                  <option value="energy_ramp">Energy Ramp-Up (Warm-Up → Peak)</option>
+                  <option value="energy_bell">Energy Bell Curve (Warm-Up → Peak → Cool-Down)</option>
                   <option value="plays_desc">Most Played First</option>
                   <option value="plays_asc">Least Played First</option>
                   <option value="added_desc">Recently Liked</option>

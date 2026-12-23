@@ -12,6 +12,7 @@ import { getLiveSyncState, runLikedSongsSync } from './sync.js';
 let syncTask: ScheduledTask | null = null;
 let enrichmentTask: ScheduledTask | null = null;
 let playHistoryTask: ScheduledTask | null = null;
+let daypartingTask: ScheduledTask | null = null;
 let dailyPlaylistTask: ScheduledTask | null = null;
 let weeklyPlaylistTask: ScheduledTask | null = null;
 
@@ -23,12 +24,13 @@ export function getSyncIntervalMinutes(): number {
 }
 
 export function startSyncWorker(): void {
-  for (const t of [syncTask, enrichmentTask, playHistoryTask, dailyPlaylistTask, weeklyPlaylistTask]) {
+  for (const t of [syncTask, enrichmentTask, playHistoryTask, daypartingTask, dailyPlaylistTask, weeklyPlaylistTask]) {
     if (t) t.stop();
   }
   syncTask = null;
   enrichmentTask = null;
   playHistoryTask = null;
+  daypartingTask = null;
   dailyPlaylistTask = null;
   weeklyPlaylistTask = null;
 
@@ -70,7 +72,13 @@ export function startSyncWorker(): void {
     }
   });
 
-  // Daily 04:00 refresh for daily randomized playlists
+  // 4x/day Dayparting refresh (07:00, 12:00, 17:00, 22:00)
+  daypartingTask = cron.schedule('0 7,12,17,22 * * *', async () => {
+    if (!getSpotifyAuth()) return;
+    await syncAllEnabledPlaylists('dayparting');
+  });
+
+  // Daily 04:00 refresh for daily randomized / exile_return playlists
   dailyPlaylistTask = cron.schedule('0 4 * * *', async () => {
     if (!getSpotifyAuth()) return;
     await syncAllEnabledPlaylists('daily');

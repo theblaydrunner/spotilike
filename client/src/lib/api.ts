@@ -10,7 +10,10 @@ export type PlaylistCategory =
   | 'randomized'
   | 'everything'
   | 'partition'
-  | 'combination';
+  | 'combination'
+  | 'exile_return'
+  | 'unplayed_vault'
+  | 'dayparting';
 
 export type ComboConditionField =
   | 'genre'
@@ -41,7 +44,10 @@ export type PlaylistSortMode =
   | 'popularity_desc'
   | 'plays_desc'
   | 'plays_asc'
-  | 'interleave_artists';
+  | 'interleave_artists'
+  | 'smart_shuffle'
+  | 'energy_ramp'
+  | 'energy_bell';
 
 export interface PlaylistCurationFilters {
   dedupAlternateVersions?: boolean;
@@ -81,7 +87,7 @@ export interface ManagedPlaylist {
   enabled: boolean;
   unlikeSync: boolean;
   publicPlaylist: boolean;
-  refreshCadence: 'live' | 'daily' | 'weekly';
+  refreshCadence: 'live' | 'daily' | 'weekly' | 'dayparting';
   lastSyncedAt: string | null;
   lastTrackCount: number;
   liveMatchCount: number;
@@ -179,7 +185,8 @@ export interface PlaylistPreset {
   description: string;
   category: PlaylistCategory;
   rule: PlaylistRule;
-  cadence: 'live' | 'daily' | 'weekly';
+  filters?: PlaylistCurationFilters;
+  cadence: 'live' | 'daily' | 'weekly' | 'dayparting';
   matchCount: number;
 }
 
@@ -399,7 +406,7 @@ export const api = {
     filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
     publicPlaylist?: boolean;
-    refreshCadence?: 'live' | 'daily' | 'weekly';
+    refreshCadence?: 'live' | 'daily' | 'weekly' | 'dayparting';
     syncNow?: boolean;
   }) =>
     request<{ ok: boolean; playlist: ManagedPlaylist }>('/api/playlists', {

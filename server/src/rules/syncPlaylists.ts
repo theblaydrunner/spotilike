@@ -157,7 +157,7 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
 }
 
 export async function syncAllEnabledPlaylists(
-  cadenceFilter?: 'live' | 'daily' | 'weekly'
+  cadenceFilter?: 'live' | 'daily' | 'weekly' | 'dayparting'
 ): Promise<{ synced: number; failed: number }> {
   if (!getSpotifyAuth()) return { synced: 0, failed: 0 };
 
