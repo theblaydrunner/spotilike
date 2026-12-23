@@ -16,7 +16,14 @@ export const SPOTIFY_SCOPES = [
   'playlist-read-collaborative',
   'playlist-modify-private',
   'playlist-modify-public',
+  'ugc-image-upload',
 ].join(' ');
+
+export function hasSpotifyScope(scope: string): boolean {
+  const auth = getSpotifyAuth();
+  if (!auth?.scope) return false;
+  return auth.scope.split(/\s+/).includes(scope);
+}
 
 interface PendingOAuthState {
   createdAt: number;
@@ -530,4 +537,100 @@ export async function fetchUserSpotifyPlaylists(limit = 50): Promise<SpotifyUser
   }
 
   return results;
+}
+
+export async function updateSpotifyPlaylistDetails(
+  playlistId: string,
+  details: { name?: string; description?: string }
+): Promise<void> {
+  const encodedId = encodeURIComponent(playlistId);
+  await spotifyFetch(`/playlists/${encodedId}`, {
+    method: 'PUT',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function uploadSpotifyPlaylistCover(
+  playlistId: string,
+  base64Jpeg: string
+): Promise<void> {
+  const token = await getValidAccessToken();
+  const encodedId = encodeURIComponent(playlistId);
+  const clean = base64Jpeg.replace(/^data:image\/jpeg;base64,/, '').trim();
+  const byteSize = Buffer.byteLength(clean, 'base64');
+  if (byteSize > 256 * 1024) {
+    throw new Error(
+      `Cover image is too large (${Math.round(byteSize / 1024)} KB). Spotify requires JPEG under 256 KB.`
+    );
+  }
+
+  const res = await fetch(`${SPOTIFY_API_BASE}/playlists/${encodedId}/images`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'image/jpeg',
+    },
+    body: clean,
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        `Spotify rejected cover upload (${res.status}). Reconnect Spotify in Settings to grant the "ugc-image-upload" permission.`
+      );
+    }
+    throw new Error(`Spotify cover upload failed (${res.status}): ${text}`);
+  }
+}
+
+export interface SpotifyTrackMarketCheck {
+  id: string;
+  uri: string;
+  name: string;
+  artists: Array<{ id?: string; name: string }>;
+  album: {
+    name: string;
+    release_date?: string;
+    images?: Array<{ url: string }>;
+  };
+  duration_ms: number;
+  popularity?: number;
+  is_playable?: boolean;
+  restrictions?: { reason?: string };
+  linked_from?: { id: string; uri: string };
+  external_urls?: { spotify?: string };
+}
+
+export async function fetchSpotifyTracksMarketStatus(
+  trackIds: string[]
+): Promise<Map<string, SpotifyTrackMarketCheck>> {
+  const result = new Map<string, SpotifyTrackMarketCheck>();
+  for (let i = 0; i < trackIds.length; i += 50) {
+    const batch = trackIds.slice(i, i + 50);
+    const idsParam = batch.map((id) => encodeURIComponent(id)).join(',');
+    const res = await spotifyFetch<{ tracks?: Array<SpotifyTrackMarketCheck | null> }>(
+      `/tracks?ids=${idsParam}&market=from_token`
+    );
+    const items = res.tracks || [];
+    for (let j = 0; j < batch.length; j++) {
+      const requestedId = batch[j];
+      const track = items[j];
+      if (track) {
+        result.set(requestedId, track);
+      }
+    }
+  }
+  return result;
+}
+
+export async function searchPlayableSpotifyTracks(
+  title: string,
+  artist: string
+): Promise<SpotifyTrackMarketCheck[]> {
+  const q = `track:${title} artist:${artist}`;
+  const res = await spotifyFetch<{
+    tracks?: { items?: SpotifyTrackMarketCheck[] };
+  }>(`/search?q=${encodeURIComponent(q)}&type=track&limit=10&market=from_token`);
+  return (res.tracks?.items || []).filter((t) => t && t.is_playable !== false);
 }

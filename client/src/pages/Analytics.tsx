@@ -7,7 +7,9 @@ import {
   Clock,
   CopyCheck,
   ExternalLink,
+  HeartPulse,
   Music,
+  RefreshCw,
   Sparkles,
   Trash2,
   Users,
@@ -17,6 +19,7 @@ import {
   api,
   type DuplicateCluster,
   type LibraryAnalytics,
+  type LibraryHealthScanResult,
   type SyncLog,
 } from '../lib/api';
 
@@ -58,7 +61,7 @@ function HorizontalBarList({
 }
 
 export function Analytics() {
-  const [tab, setTab] = useState<'analytics' | 'auditor'>('analytics');
+  const [tab, setTab] = useState<'analytics' | 'auditor' | 'healer'>('analytics');
   const [auditorPrefer, setAuditorPrefer] = useState<
     'officialness' | 'most_played' | 'earliest_liked'
   >('officialness');
@@ -69,6 +72,60 @@ export function Analytics() {
   const [busyCluster, setBusyCluster] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Track Healer state
+  const [healerDepth, setHealerDepth] = useState<number>(500);
+  const [healerScanning, setHealerScanning] = useState(false);
+  const [healerBusyId, setHealerBusyId] = useState<string | null>(null);
+  const [healthScan, setHealthScan] = useState<LibraryHealthScanResult | null>(null);
+
+  const handleRunHealthScan = async () => {
+    setError(null);
+    setNotice(null);
+    setHealerScanning(true);
+    try {
+      const res = await api.scanLibraryHealth(healerDepth);
+      setHealthScan(res.scan);
+      setNotice(
+        `Scanned ${res.scan.scannedCount} tracks — found ${res.scan.unavailableCount} unavailable and ${res.scan.relinkedCount} relinked.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Library health scan failed');
+    } finally {
+      setHealerScanning(false);
+    }
+  };
+
+  const handleHealPairs = async (
+    pairs: Array<{ oldTrackId: string; newTrackId: string }>,
+    busyKey: string
+  ) => {
+    if (pairs.length === 0) return;
+    setError(null);
+    setNotice(null);
+    setHealerBusyId(busyKey);
+    try {
+      const res = await api.healTracks(pairs);
+      setNotice(
+        `Healed ${res.healedCount} track${res.healedCount === 1 ? '' : 's'} — playable studio editions saved to Spotify Liked Songs!`
+      );
+      if (healthScan) {
+        const healedOldIds = new Set(pairs.map((p) => p.oldTrackId));
+        const remaining = healthScan.issues.filter((i) => !healedOldIds.has(i.trackId));
+        setHealthScan({
+          ...healthScan,
+          issues: remaining,
+          unavailableCount: remaining.filter((i) => i.issueType === 'unavailable').length,
+          relinkedCount: remaining.filter((i) => i.issueType === 'relinked').length,
+          healableCount: remaining.filter((i) => Boolean(i.replacement)).length,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Track healing failed');
+    } finally {
+      setHealerBusyId(null);
+    }
+  };
 
   const loadAll = async (prefer = auditorPrefer) => {
     setLoading(true);
@@ -152,6 +209,16 @@ export function Analytics() {
           >
             <CopyCheck className="h-3.5 w-3.5" />
             Duplicate Auditor ({clusters.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('healer')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              tab === 'healer' ? 'bg-rose-400 text-slate-950 font-semibold' : 'text-slate-300'
+            }`}
+          >
+            <HeartPulse className="h-3.5 w-3.5" />
+            Track Healer{healthScan ? ` (${healthScan.issues.length})` : ''}
           </button>
         </div>
       </div>
@@ -465,6 +532,180 @@ export function Analytics() {
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'healer' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Greyed-Out &amp; Relinked Track Healer
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Checks your Liked Songs against Spotify&apos;s live market catalog to detect
+                  greyed-out / unplayable tracks or silently relinked editions and swap them for
+                  playable canonical studio releases.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  value={healerDepth}
+                  onChange={(e) => setHealerDepth(Number(e.target.value))}
+                  className="rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
+                >
+                  <option value={250}>Scan latest 250 tracks</option>
+                  <option value={500}>Scan latest 500 tracks</option>
+                  <option value={1000}>Scan latest 1,000 tracks</option>
+                  <option value={2500}>Scan full library (up to 2,500)</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleRunHealthScan}
+                  disabled={healerScanning}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${healerScanning ? 'animate-spin' : ''}`} />
+                  {healerScanning ? 'Scanning Spotify...' : 'Scan Library Health'}
+                </button>
+              </div>
+            </div>
+
+            {healthScan && (
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
+                  <div className="text-[11px] text-slate-400">Tracks Scanned</div>
+                  <div className="mt-0.5 text-lg font-bold text-white">
+                    {healthScan.scannedCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
+                  <div className="text-[11px] text-slate-400">Greyed-Out / Unavailable</div>
+                  <div className="mt-0.5 text-lg font-bold text-rose-400">
+                    {healthScan.unavailableCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
+                  <div className="text-[11px] text-slate-400">Relinked Editions</div>
+                  <div className="mt-0.5 text-lg font-bold text-amber-300">
+                    {healthScan.relinkedCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
+                  <div className="text-[11px] text-slate-400">Auto-Healable</div>
+                  <div className="mt-0.5 text-lg font-bold text-emerald-400">
+                    {healthScan.healableCount}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {healthScan && healthScan.healableCount > 0 && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={healerBusyId === '__all__'}
+                onClick={() =>
+                  handleHealPairs(
+                    healthScan.issues
+                      .filter((i) => Boolean(i.replacement))
+                      .map((i) => ({
+                        oldTrackId: i.trackId,
+                        newTrackId: i.replacement!.id,
+                      })),
+                    '__all__'
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+              >
+                <HeartPulse className="h-3.5 w-3.5" />
+                {healerBusyId === '__all__'
+                  ? 'Healing All...'
+                  : `Heal All ${healthScan.healableCount} Playable Matches`}
+              </button>
+            </div>
+          )}
+
+          {healthScan && healthScan.issues.length === 0 ? (
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center text-sm text-emerald-200">
+              Your scanned library is 100% healthy — no greyed-out or broken tracks detected!
+            </div>
+          ) : (
+            healthScan && (
+              <div className="space-y-3">
+                {healthScan.issues.map((issue) => (
+                  <div
+                    key={issue.trackId}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#131822] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-white">
+                          {issue.name}
+                        </span>
+                        <span className="text-xs text-slate-400">— {issue.primaryArtist}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            issue.issueType === 'unavailable'
+                              ? 'border border-rose-500/30 bg-rose-500/10 text-rose-300'
+                              : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
+                          }`}
+                        >
+                          {issue.issueType}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        Old Album: <span className="text-slate-300">{issue.albumName}</span> •{' '}
+                        {issue.reason}
+                      </div>
+                      {issue.replacement ? (
+                        <div className="text-xs text-emerald-300">
+                          Replacement:{' '}
+                          <a
+                            href={issue.replacement.externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold underline"
+                          >
+                            {issue.replacement.name} ({issue.replacement.albumName})
+                          </a>{' '}
+                          <span className="text-slate-400">
+                            •{' '}
+                            {issue.replacement.source === 'spotify_relink'
+                              ? 'Spotify Official Relink'
+                              : `Studio Search Match (score ${issue.replacement.officialnessScore})`}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-500">
+                          No playable replacement found on Spotify in your region.
+                        </div>
+                      )}
+                    </div>
+
+                    {issue.replacement && (
+                      <button
+                        type="button"
+                        disabled={healerBusyId === issue.trackId}
+                        onClick={() =>
+                          handleHealPairs(
+                            [{ oldTrackId: issue.trackId, newTrackId: issue.replacement!.id }],
+                            issue.trackId
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-40 cursor-pointer"
+                      >
+                        <HeartPulse className="h-3.5 w-3.5" />
+                        {healerBusyId === issue.trackId ? 'Healing...' : 'Heal Track'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
           )}
         </div>
       )}

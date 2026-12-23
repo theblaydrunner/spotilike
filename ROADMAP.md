@@ -152,12 +152,13 @@ This document tracks the full scope of works, version splits, and deliverables f
 
 ---
 
-## `v1.4.0` — Designer Cover Art & Library Self-Healing
-**Goal:** Make your Spotify sidebar look designer-curated and automatically heal silently removed tracks.
+## `v1.4.0` — Designer Cover Art, Library Self-Healing & Folder Organization ✅
+**Goal:** Make your Spotify sidebar look designer-curated, keep Spotilike playlists neatly grouped for Spotify folders, and automatically heal silently removed tracks.
 
-- [ ] **Auto-Generated Cohesive Cover Art:** Renders clean minimalist dark-mode cover art (custom typography + mood gradient + 2x2 top album collage) and uploads directly to Spotify (`PUT /v1/playlists/{id}/images`)
-- [ ] **Greyed-Out / Relinked Track Healer:** Flags unavailable/region-locked tracks in your Liked Songs & playlists and offers 1-click swaps to the active canonical studio edition
-- [ ] Docs, tests, cleanup pass, GitHub release `v1.4.0`
+- [x] **Auto-Generated Cohesive Cover Art:** Renders clean minimalist dark-mode cover art (custom typography + mood gradient + 2x2 top album collage + Vinyl Glow) and uploads directly to Spotify (`PUT /v1/playlists/{id}/images`)
+- [x] **Greyed-Out / Relinked Track Healer:** Flags unavailable/region-locked tracks in your Liked Songs and offers 1-click swaps to the active canonical studio edition
+- [x] **Playlist Naming Prefix & In-App Folders:** Global Spotify naming prefix (`[SL] `, `⚡ `, custom) with bulk rename of existing playlists + in-app folder grouping in Playlists Hub
+- [x] Docs, tests, cleanup pass, GitHub release `v1.4.0`
 
 ---
 

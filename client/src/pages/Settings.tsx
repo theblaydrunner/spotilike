@@ -40,6 +40,9 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [clientSecret, setClientSecret] = useState('');
   const [hasSecret, setHasSecret] = useState(false);
   const [publicUrl, setPublicUrl] = useState('');
+  const [playlistNamePrefix, setPlaylistNamePrefix] = useState('');
+  const [prefixBusy, setPrefixBusy] = useState(false);
+  const [prefixNotice, setPrefixNotice] = useState<string | null>(null);
   const [redirectUri, setRedirectUri] = useState('');
   const [syncInterval, setSyncInterval] = useState(10);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -89,6 +92,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       setClientId(s.spotifyClientId);
       setHasSecret(s.hasSpotifyClientSecret);
       setPublicUrl(s.publicUrl);
+      setPlaylistNamePrefix(s.playlistNamePrefix || '');
       setRedirectUri(s.redirectUri);
       setSyncInterval(s.syncIntervalMinutes);
       setEnrichmentAutoRun(s.enrichmentAutoRun);
@@ -109,6 +113,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       spotifyClientId: clientId,
       spotifyClientSecret: clientSecret || undefined,
       publicUrl,
+      playlistNamePrefix,
       syncIntervalMinutes: syncInterval,
     });
     setRedirectUri(res.redirectUri);
@@ -117,6 +122,24 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     setSavedNotice(true);
     await refreshStatus();
     setTimeout(() => setSavedNotice(false), 2500);
+  };
+
+  const handleApplyPrefix = async (prefixValue: string) => {
+    setPrefixBusy(true);
+    setPrefixNotice(null);
+    try {
+      const res = await api.applyPlaylistPrefix(prefixValue);
+      setPlaylistNamePrefix(prefixValue);
+      setPrefixNotice(
+        res.updatedCount > 0
+          ? `Saved prefix "${prefixValue || '(none)'}" and renamed ${res.updatedCount} existing Spotify playlist${res.updatedCount === 1 ? '' : 's'}.`
+          : `Saved prefix "${prefixValue || '(none)'}" for all future playlists.`
+      );
+    } catch (err) {
+      setPrefixNotice(err instanceof Error ? err.message : 'Failed to apply prefix');
+    } finally {
+      setPrefixBusy(false);
+    }
   };
 
   const handleSaveEnrichment = async (e: React.FormEvent) => {
@@ -351,6 +374,67 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Playlist Naming Prefix & Spotify Folder Organization */}
+      <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-white">
+            Playlist Naming Prefix &amp; Spotify Folders
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Prefix every Spotilike-managed Spotify playlist so they stay grouped together in your
+            Spotify sidebar — making them effortless to drag into a Spotify Desktop folder (they
+            keep auto-updating inside folders forever).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {[
+            { label: 'No Prefix', value: '' },
+            { label: '[SL] ', value: '[SL] ' },
+            { label: '⚡ ', value: '⚡ ' },
+            { label: 'Spotilike — ', value: 'Spotilike — ' },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => setPlaylistNamePrefix(preset.value)}
+              className={`rounded-lg border px-2.5 py-1 text-xs transition cursor-pointer ${
+                playlistNamePrefix === preset.value
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300 font-semibold'
+                  : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            value={playlistNamePrefix}
+            onChange={(e) => setPlaylistNamePrefix(e.target.value)}
+            placeholder="e.g. [SL]  or  Spotilike — "
+            className="flex-1 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={prefixBusy}
+            onClick={() => handleApplyPrefix(playlistNamePrefix)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {prefixBusy ? 'Applying...' : 'Save & Rename Existing'}
+          </button>
+        </div>
+
+        {prefixNotice && (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
+            {prefixNotice}
+          </div>
+        )}
       </div>
 
       {/* Metadata Enrichment Providers */}

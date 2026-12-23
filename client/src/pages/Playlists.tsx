@@ -6,7 +6,9 @@ import {
   Calendar,
   Clock,
   ExternalLink,
+  Folder,
   Globe,
+  Image as ImageIcon,
   Layers,
   ListMusic,
   Music,
@@ -31,6 +33,7 @@ import {
   type PlaylistCategory,
   type PlaylistPreset,
 } from '../lib/api';
+import { CoverDesignerModal } from '../components/CoverDesignerModal';
 
 interface PlaylistsProps {
   status: AppStatus | null;
@@ -65,6 +68,8 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
+  const [coverPlaylistId, setCoverPlaylistId] = useState<string | null>(null);
 
   // Track Overrides modal state
   const [overridePlaylist, setOverridePlaylist] = useState<ManagedPlaylist | null>(null);
@@ -200,6 +205,30 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     await loadData();
   };
 
+  const handleSetFolder = async (pl: ManagedPlaylist) => {
+    const next = window.prompt(
+      `Assign an in-app folder for "${pl.name}" (leave blank to unfile):`,
+      pl.folder || ''
+    );
+    if (next === null) return;
+    await api.updatePlaylist(pl.id, { folder: next.trim() });
+    await loadData();
+  };
+
+  const folders = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of managed) {
+      if (p.folder?.trim()) set.add(p.folder.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [managed]);
+
+  const visibleManaged = useMemo(() => {
+    if (selectedFolder === '__all__') return managed;
+    if (selectedFolder === '__unfiled__') return managed.filter((p) => !p.folder?.trim());
+    return managed.filter((p) => (p.folder || '').trim() === selectedFolder);
+  }, [managed, selectedFolder]);
+
   const handleDelete = async (id: string) => {
     await api.deletePlaylist(id);
     await loadData();
@@ -286,10 +315,68 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
       {/* Active Managed Playlists */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Active Managed Playlists ({managed.length})
+            Active Managed Playlists ({visibleManaged.length}
+            {selectedFolder !== '__all__' ? ` of ${managed.length}` : ''})
           </h2>
+
+          {managed.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedFolder('__all__')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  selectedFolder === '__all__'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'border border-slate-800 bg-[#131822] text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                All ({managed.length})
+              </button>
+              {folders.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setSelectedFolder(f)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                    selectedFolder === f
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'border border-slate-800 bg-[#131822] text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Folder className="h-3 w-3" />
+                  {f}
+                </button>
+              ))}
+              {folders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedFolder('__unfiled__')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                    selectedFolder === '__unfiled__'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'border border-slate-800 bg-[#131822] text-slate-400 hover:bg-slate-800'
+                  }`}
+                >
+                  Unfiled
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#131822]/70 px-3.5 py-2 text-xs text-slate-400">
+          <span className="inline-flex items-center gap-2">
+            <Folder className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            <span>
+              <strong className="text-slate-200">Spotify Folder Tip:</strong> Drag any Spotilike
+              playlist into a folder in Spotify Desktop — it keeps auto-updating in-place forever.
+            </span>
+          </span>
+          <Link to="/settings" className="text-emerald-400 hover:underline font-medium shrink-0">
+            Set Naming Prefix →
+          </Link>
         </div>
 
         {loading ? (
@@ -303,7 +390,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {managed.map((pl) => (
+            {visibleManaged.map((pl) => (
               <div
                 key={pl.id}
                 className={`rounded-2xl border bg-[#131822] p-5 transition ${
@@ -317,6 +404,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                       <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-medium uppercase text-slate-300">
                         {pl.refreshCadence}
                       </span>
+                      {pl.folder && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                          <Folder className="h-2.5 w-2.5" />
+                          {pl.folder}
+                        </span>
+                      )}
                       {pl.spotifyPlaylistIds.length > 1 && (
                         <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
                           +{pl.spotifyPlaylistIds.length - 1} overflow
@@ -395,6 +488,23 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                     >
                       <Pin className="h-3.5 w-3.5 text-amber-400" />
                       Overrides{pl.overridesCount ? ` (${pl.overridesCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoverPlaylistId(pl.id)}
+                      title="Design & upload cohesive Spotify cover art"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 text-purple-400" />
+                      Cover
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetFolder(pl)}
+                      title="Assign in-app folder"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                    >
+                      <Folder className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
@@ -677,6 +787,13 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {coverPlaylistId && (
+        <CoverDesignerModal
+          playlistId={coverPlaylistId}
+          onClose={() => setCoverPlaylistId(null)}
+        />
       )}
     </div>
   );

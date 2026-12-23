@@ -69,6 +69,7 @@ export interface ManagedPlaylistRecord {
   name: string;
   description: string;
   category: string;
+  folder: string;
   rule_json: string;
   filters_json: string;
   spotify_playlist_ids_json: string;
@@ -325,6 +326,7 @@ export function initSchema(db: DatabaseSync): void {
   ensureColumn(db, 'tracks', 'play_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'tracks', 'last_played_at', 'TEXT');
   ensureColumn(db, 'managed_playlists', 'filters_json', "TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn(db, 'managed_playlists', 'folder', "TEXT NOT NULL DEFAULT ''");
 }
 
 export function getSetting(key: string, db = getDb()): string | null {
@@ -643,6 +645,7 @@ export function createManagedPlaylist(
     name: string;
     description?: string;
     category: string;
+    folder?: string;
     ruleJson: string;
     filtersJson?: string;
     unlikeSync?: boolean;
@@ -653,13 +656,14 @@ export function createManagedPlaylist(
 ): ManagedPlaylistRecord {
   db.prepare(
     `INSERT INTO managed_playlists (
-      id, name, description, category, rule_json, filters_json, unlike_sync, public_playlist, refresh_cadence
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      id, name, description, category, folder, rule_json, filters_json, unlike_sync, public_playlist, refresh_cadence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     input.id,
     input.name,
     input.description || '',
     input.category,
+    (input.folder || '').trim(),
     input.ruleJson,
     input.filtersJson || '{}',
     input.unlikeSync ? 1 : 0,
@@ -674,6 +678,7 @@ export function updateManagedPlaylist(
   patch: {
     name?: string;
     description?: string;
+    folder?: string;
     ruleJson?: string;
     filtersJson?: string;
     enabled?: boolean;
@@ -690,6 +695,7 @@ export function updateManagedPlaylist(
     `UPDATE managed_playlists
      SET name = ?,
          description = ?,
+         folder = ?,
          rule_json = ?,
          filters_json = ?,
          enabled = ?,
@@ -700,6 +706,7 @@ export function updateManagedPlaylist(
   ).run(
     patch.name !== undefined ? patch.name : existing.name,
     patch.description !== undefined ? patch.description : existing.description,
+    patch.folder !== undefined ? patch.folder.trim() : existing.folder || '',
     patch.ruleJson !== undefined ? patch.ruleJson : existing.rule_json,
     patch.filtersJson !== undefined ? patch.filtersJson : existing.filters_json || '{}',
     patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled,

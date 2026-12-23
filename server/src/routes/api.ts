@@ -88,7 +88,13 @@ import {
   type PlaylistCurationFilters,
 } from '../rules/filters.js';
 import { buildPresetCatalog } from '../rules/presets.js';
-import { syncAllEnabledPlaylists, syncManagedPlaylist } from '../rules/syncPlaylists.js';
+import {
+  applyPrefixToAllManagedPlaylists,
+  syncAllEnabledPlaylists,
+  syncManagedPlaylist,
+} from '../rules/syncPlaylists.js';
+import { getPlaylistCoverData, pushPlaylistCoverToSpotify } from '../coverArt.js';
+import { healTracks, scanLibraryHealth } from '../healer.js';
 import { generateAiPlaylistConcepts } from '../suggestions/aiCurator.js';
 import {
   generateSuggestionsForTarget,
@@ -210,6 +216,7 @@ function formatManagedPlaylist(p: ManagedPlaylistRecord, allTracks?: TrackRecord
     name: p.name,
     description: p.description,
     category: p.category,
+    folder: p.folder || '',
     rule,
     filters,
     overridesCount: overrides.length,
@@ -284,6 +291,7 @@ apiRouter.get('/settings', (req, res) => {
     spotifyClientId: creds.clientId,
     hasSpotifyClientSecret: Boolean(creds.clientSecret),
     publicUrl: all.public_url || '',
+    playlistNamePrefix: all.playlist_name_prefix || '',
     redirectUri: redirectInfo.redirectUri,
     isLanHttp: redirectInfo.isLanHttp,
     syncIntervalMinutes: getSyncIntervalMinutes(),
@@ -305,6 +313,7 @@ apiRouter.put('/settings', (req, res) => {
     spotifyClientId?: string;
     spotifyClientSecret?: string;
     publicUrl?: string;
+    playlistNamePrefix?: string;
     syncIntervalMinutes?: number;
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
@@ -327,6 +336,9 @@ apiRouter.put('/settings', (req, res) => {
   }
   if (typeof body.publicUrl === 'string') {
     setSetting('public_url', body.publicUrl.trim().replace(/\/+$/, ''));
+  }
+  if (typeof body.playlistNamePrefix === 'string') {
+    setSetting('playlist_name_prefix', body.playlistNamePrefix);
   }
   if (typeof body.syncIntervalMinutes === 'number' && Number.isFinite(body.syncIntervalMinutes)) {
     const clamped = Math.min(60, Math.max(5, Math.round(body.syncIntervalMinutes)));
@@ -604,6 +616,7 @@ apiRouter.post('/playlists', async (req, res) => {
   const body = req.body as {
     name?: string;
     description?: string;
+    folder?: string;
     rule?: PlaylistRule;
     filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
@@ -622,6 +635,7 @@ apiRouter.post('/playlists', async (req, res) => {
     name: body.name.trim(),
     description: body.description?.trim() || '',
     category: body.rule.category,
+    folder: body.folder?.trim() || '',
     ruleJson: JSON.stringify(body.rule),
     filtersJson: JSON.stringify(body.filters || {}),
     unlikeSync: Boolean(body.unlikeSync),
@@ -647,6 +661,7 @@ apiRouter.patch('/playlists/:id', (req, res) => {
   const body = req.body as {
     name?: string;
     description?: string;
+    folder?: string;
     rule?: PlaylistRule;
     filters?: PlaylistCurationFilters;
     enabled?: boolean;
@@ -658,6 +673,7 @@ apiRouter.patch('/playlists/:id', (req, res) => {
   const updated = updateManagedPlaylist(req.params.id, {
     name: body.name,
     description: body.description,
+    folder: body.folder,
     ruleJson: body.rule ? JSON.stringify(body.rule) : undefined,
     filtersJson: body.filters ? JSON.stringify(body.filters) : undefined,
     enabled: body.enabled,
@@ -670,6 +686,39 @@ apiRouter.patch('/playlists/:id', (req, res) => {
     return;
   }
   res.json({ ok: true, playlist: formatManagedPlaylist(updated, getAllTracks()) });
+});
+
+apiRouter.post('/playlists/apply-prefix', async (req, res) => {
+  const prefix = typeof req.body?.prefix === 'string' ? req.body.prefix : '';
+  try {
+    const result = await applyPrefixToAllManagedPlaylists(prefix);
+    res.json({ ok: true, prefix, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to apply prefix.' });
+  }
+});
+
+apiRouter.get('/playlists/:id/cover-data', async (req, res) => {
+  try {
+    const data = await getPlaylistCoverData(req.params.id);
+    res.json({ ok: true, cover: data });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to prepare cover data.' });
+  }
+});
+
+apiRouter.post('/playlists/:id/cover', async (req, res) => {
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
+  if (!imageBase64) {
+    res.status(400).json({ error: 'imageBase64 is required.' });
+    return;
+  }
+  try {
+    const result = await pushPlaylistCoverToSpotify(req.params.id, imageBase64);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to upload cover.' });
+  }
 });
 
 apiRouter.delete('/playlists/:id', (req, res) => {
@@ -1172,6 +1221,40 @@ apiRouter.post('/set-math/push', async (req, res) => {
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to push set.' });
+  }
+});
+
+apiRouter.post('/healer/scan', async (req, res) => {
+  const maxTracks = Math.min(2500, Math.max(50, Number(req.body?.maxTracks || 500)));
+  try {
+    const result = await scanLibraryHealth(maxTracks);
+    res.json({ ok: true, scan: result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Library health scan failed.' });
+  }
+});
+
+apiRouter.post('/healer/heal', async (req, res) => {
+  const pairs = Array.isArray(req.body?.pairs)
+    ? req.body.pairs
+        .map((p: { oldTrackId?: unknown; newTrackId?: unknown }) => ({
+          oldTrackId: String(p?.oldTrackId || ''),
+          newTrackId: String(p?.newTrackId || ''),
+        }))
+        .filter((p: { oldTrackId: string; newTrackId: string }) => p.oldTrackId && p.newTrackId)
+    : [];
+
+  if (pairs.length === 0) {
+    res.status(400).json({ error: 'pairs array of { oldTrackId, newTrackId } is required.' });
+    return;
+  }
+
+  try {
+    const result = await healTracks(pairs);
+    void runLikedSongsSync('incremental').catch(() => {});
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Track healing failed.' });
   }
 });
 

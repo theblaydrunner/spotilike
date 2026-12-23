@@ -3,8 +3,10 @@ import {
   getManagedPlaylistById,
   getPlaylistHistoryMap,
   getPlaylistOverrides,
+  getSetting,
   getSpotifyAuth,
   listManagedPlaylists,
+  setSetting,
   updateManagedPlaylistSyncResult,
   upsertPlaylistHistory,
   type ManagedPlaylistRecord,
@@ -15,6 +17,7 @@ import {
   fetchPlaylistTrackIds,
   removeTracksFromSpotifyPlaylist,
   replaceSpotifyPlaylistTracks,
+  updateSpotifyPlaylistDetails,
 } from '../spotify.js';
 import {
   chunkTracksForOverflow,
@@ -32,6 +35,46 @@ export interface PlaylistSyncSummary {
   addedCount: number;
   removedCount: number;
   spotifyPlaylistIds: string[];
+}
+
+export function formatSpotifyPlaylistTitle(
+  baseName: string,
+  overflowIndex: number,
+  prefix: string
+): string {
+  const withOverflow = overflowPlaylistName(baseName, overflowIndex);
+  const cleanPrefix = prefix || '';
+  if (!cleanPrefix) return withOverflow;
+  if (withOverflow.startsWith(cleanPrefix)) return withOverflow;
+  return `${cleanPrefix}${withOverflow}`;
+}
+
+export async function applyPrefixToAllManagedPlaylists(
+  newPrefix: string
+): Promise<{ updatedCount: number; errors: string[] }> {
+  setSetting('playlist_name_prefix', newPrefix);
+  if (!getSpotifyAuth()) {
+    return { updatedCount: 0, errors: [] };
+  }
+
+  const playlists = listManagedPlaylists();
+  let updatedCount = 0;
+  const errors: string[] = [];
+
+  for (const pl of playlists) {
+    const spotifyIds: string[] = JSON.parse(pl.spotify_playlist_ids_json || '[]');
+    for (let i = 0; i < spotifyIds.length; i++) {
+      const title = formatSpotifyPlaylistTitle(pl.name, i, newPrefix);
+      try {
+        await updateSpotifyPlaylistDetails(spotifyIds[i], { name: title });
+        updatedCount += 1;
+      } catch (err) {
+        errors.push(`${pl.name}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  return { updatedCount, errors };
 }
 
 export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSummary> {
@@ -62,11 +105,13 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
   let totalAdded = 0;
   let totalRemoved = 0;
 
+  const prefix = getSetting('playlist_name_prefix') || '';
+
   try {
     // Ensure a Spotify playlist exists for each overflow chunk
     for (let i = 0; i < chunks.length; i++) {
       if (!spotifyIds[i]) {
-        const title = overflowPlaylistName(record.name, i);
+        const title = formatSpotifyPlaylistTitle(record.name, i, prefix);
         const desc =
           record.description ||
           `Managed automatically by Spotilike (${record.category}).`;

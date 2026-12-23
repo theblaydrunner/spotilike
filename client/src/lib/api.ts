@@ -79,6 +79,7 @@ export interface ManagedPlaylist {
   name: string;
   description: string;
   category: PlaylistCategory;
+  folder: string;
   rule: PlaylistRule;
   filters?: PlaylistCurationFilters;
   overridesCount?: number;
@@ -322,6 +323,7 @@ export interface SettingsPayload {
   spotifyClientId: string;
   hasSpotifyClientSecret: boolean;
   publicUrl: string;
+  playlistNamePrefix: string;
   redirectUri: string;
   isLanHttp: boolean;
   syncIntervalMinutes: number;
@@ -396,6 +398,7 @@ export const api = {
     spotifyClientId?: string;
     spotifyClientSecret?: string;
     publicUrl?: string;
+    playlistNamePrefix?: string;
     syncIntervalMinutes?: number;
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
@@ -462,6 +465,7 @@ export const api = {
   createPlaylist: (payload: {
     name: string;
     description?: string;
+    folder?: string;
     rule: PlaylistRule;
     filters?: PlaylistCurationFilters;
     unlikeSync?: boolean;
@@ -478,6 +482,7 @@ export const api = {
     patch: {
       name?: string;
       description?: string;
+      folder?: string;
       rule?: PlaylistRule;
       filters?: PlaylistCurationFilters;
       enabled?: boolean;
@@ -769,7 +774,95 @@ export const api = {
     request<{ ok: boolean; track: LibraryTrack }>(`/api/library/${encodeURIComponent(id)}/enrich`, {
       method: 'POST',
     }),
+  applyPlaylistPrefix: (prefix: string) =>
+    request<{ ok: boolean; prefix: string; updatedCount: number; errors: string[] }>(
+      '/api/playlists/apply-prefix',
+      {
+        method: 'POST',
+        body: JSON.stringify({ prefix }),
+      }
+    ),
+  getPlaylistCoverData: (id: string) =>
+    request<{ ok: boolean; cover: PlaylistCoverData }>(
+      `/api/playlists/${encodeURIComponent(id)}/cover-data`
+    ),
+  uploadPlaylistCover: (id: string, imageBase64: string) =>
+    request<{ ok: boolean; uploadedCount: number; spotifyPlaylistIds: string[] }>(
+      `/api/playlists/${encodeURIComponent(id)}/cover`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ imageBase64 }),
+      }
+    ),
+  scanLibraryHealth: (maxTracks = 500) =>
+    request<{ ok: boolean; scan: LibraryHealthScanResult }>('/api/healer/scan', {
+      method: 'POST',
+      body: JSON.stringify({ maxTracks }),
+    }),
+  healTracks: (pairs: Array<{ oldTrackId: string; newTrackId: string }>) =>
+    request<{ ok: boolean; healedCount: number }>('/api/healer/heal', {
+      method: 'POST',
+      body: JSON.stringify({ pairs }),
+    }),
 };
+
+export interface CoverPalette {
+  id: string;
+  label: string;
+  bgStart: string;
+  bgEnd: string;
+  accent: string;
+  text: string;
+}
+
+export interface PlaylistCoverData {
+  playlistId: string;
+  name: string;
+  subtitle: string;
+  category: string;
+  trackCount: number;
+  spotifyPlaylistIds: string[];
+  canUploadToSpotify: boolean;
+  defaultPalette: CoverPalette;
+  palettes: CoverPalette[];
+  collageImages: string[];
+}
+
+export interface ReplacementCandidate {
+  id: string;
+  uri: string;
+  name: string;
+  artist: string;
+  albumName: string;
+  albumImageUrl: string;
+  releaseDate: string;
+  popularity: number;
+  officialnessScore: number;
+  externalUrl: string;
+  source: 'spotify_relink' | 'spotify_search';
+}
+
+export interface BrokenTrackIssue {
+  trackId: string;
+  name: string;
+  primaryArtist: string;
+  albumName: string;
+  albumImageUrl: string;
+  addedAt: string;
+  playCount: number;
+  issueType: 'unavailable' | 'relinked';
+  reason: string;
+  replacement: ReplacementCandidate | null;
+}
+
+export interface LibraryHealthScanResult {
+  scannedCount: number;
+  unavailableCount: number;
+  relinkedCount: number;
+  healableCount: number;
+  issues: BrokenTrackIssue[];
+  scannedAt: string;
+}
 
 export function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);

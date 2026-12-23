@@ -3,6 +3,19 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-23
+
+### Added
+- **Designer Cover Art Studio (`/playlists`):**
+  - Open the **Cover** studio on any managed playlist to render a cohesive 600×600 dark-mode cover (`2×2 Collage`, `Minimalist`, or `Vinyl Glow`) with 6 auto-matched mood palettes, custom title/subtitle, automatic `< 256 KB` JPEG optimization, local JPEG download, and 1-click upload directly to Spotify (`PUT /v1/playlists/{id}/images` with `ugc-image-upload` scope).
+- **Greyed-Out & Relinked Track Healer (`/analytics` → Track Healer):**
+  - Scans your Liked Songs against Spotify's live market catalog (`GET /v1/tracks?market=from_token`) to flag greyed-out/unavailable tracks and silently relinked editions.
+  - Finds the highest-officialness playable canonical studio edition and offers **1-click Heal** (or **Heal All**) to swap safely in Spotify Liked Songs while preserving local play history.
+- **Playlist Naming Prefix & In-App Folders (`/settings` & `/playlists`):**
+  - Configure a global Spotify playlist naming prefix (e.g., `[SL] `, `⚡ `, `Spotilike — `) with 1-click **Save & Rename Existing** to keep Spotilike playlists grouped together for dragging into a Spotify Desktop folder.
+  - Assign custom in-app **Folders** to managed playlists and filter your Active Managed Playlists by folder.
+- **Tests:** Added unit tests for cover palette selection, playlist prefix formatting, and canonical playable replacement ranking (`28` passing tests total).
+
 ## [1.3.0] - 2026-12-23
 
 ### Added
