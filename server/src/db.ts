@@ -132,6 +132,16 @@ export interface PlaylistArchiveRecord {
   created_at: string;
 }
 
+export interface DedupHistoryRecord {
+  id: string;
+  track_id: string;
+  kept_track_id: string | null;
+  kept_track_name: string;
+  track_json: string;
+  removed_at: string;
+  undone_at: string | null;
+}
+
 let dbInstance: DatabaseSync | null = null;
 
 export function getDb(customPath?: string): DatabaseSync {
@@ -315,6 +325,18 @@ export function initSchema(db: DatabaseSync): void {
       last_error TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS dedup_history (
+      id TEXT PRIMARY KEY,
+      track_id TEXT NOT NULL,
+      kept_track_id TEXT,
+      kept_track_name TEXT NOT NULL DEFAULT '',
+      track_json TEXT NOT NULL,
+      removed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      undone_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dedup_history_removed ON dedup_history(removed_at DESC);
   `);
 
   // Safe v0.1.0 -> v1.1.0 migrations for existing databases
@@ -1008,4 +1030,82 @@ export function updateArchiveSyncResult(
 export function deletePlaylistArchive(id: string, db = getDb()): boolean {
   const res = db.prepare('DELETE FROM playlist_archives WHERE id = ?').run(id);
   return Number(res.changes) > 0;
+}
+
+export function recordDedupHistory(
+  entry: {
+    id: string;
+    track: TrackRecord;
+    keptTrackId?: string | null;
+    keptTrackName?: string;
+  },
+  db = getDb()
+): void {
+  db.prepare(
+    `INSERT INTO dedup_history (id, track_id, kept_track_id, kept_track_name, track_json)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(
+    entry.id,
+    entry.track.id,
+    entry.keptTrackId || null,
+    entry.keptTrackName || '',
+    JSON.stringify(entry.track)
+  );
+}
+
+export function listDedupHistory(limit = 200, db = getDb()): DedupHistoryRecord[] {
+  return db
+    .prepare('SELECT * FROM dedup_history ORDER BY removed_at DESC LIMIT ?')
+    .all(limit) as unknown as DedupHistoryRecord[];
+}
+
+export function getDedupHistoryById(id: string, db = getDb()): DedupHistoryRecord | null {
+  const row = db
+    .prepare('SELECT * FROM dedup_history WHERE id = ?')
+    .get(id) as DedupHistoryRecord | undefined;
+  return row || null;
+}
+
+export function markDedupHistoryUndone(id: string, db = getDb()): void {
+  db.prepare("UPDATE dedup_history SET undone_at = datetime('now') WHERE id = ?").run(id);
+}
+
+export function restoreFullTrackRecord(track: TrackRecord, db = getDb()): void {
+  db.prepare(
+    `INSERT OR REPLACE INTO tracks (
+      id, uri, name, artists_json, primary_artist, primary_artist_id,
+      album_name, album_image_url, release_date, release_year, decade,
+      duration_ms, popularity, added_at, external_url, enriched_at,
+      genres_json, subgenres_json, moods_json, vibes_json, nationality,
+      enrichment_sources_json, enrichment_error, manual_override,
+      play_count, last_played_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    track.id,
+    track.uri,
+    track.name,
+    track.artists_json || '[]',
+    track.primary_artist,
+    track.primary_artist_id || '',
+    track.album_name || '',
+    track.album_image_url || '',
+    track.release_date || '',
+    track.release_year ?? null,
+    track.decade ?? null,
+    track.duration_ms || 0,
+    track.popularity || 0,
+    track.added_at,
+    track.external_url || '',
+    track.enriched_at ?? null,
+    track.genres_json || '[]',
+    track.subgenres_json || '[]',
+    track.moods_json || '[]',
+    track.vibes_json || '[]',
+    track.nationality ?? null,
+    track.enrichment_sources_json || '[]',
+    track.enrichment_error ?? null,
+    track.manual_override || 0,
+    track.play_count || 0,
+    track.last_played_at ?? null
+  );
 }

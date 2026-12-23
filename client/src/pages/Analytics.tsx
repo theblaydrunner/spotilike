@@ -8,8 +8,10 @@ import {
   CopyCheck,
   ExternalLink,
   HeartPulse,
+  History,
   Music,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Trash2,
   Users,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  type DedupHistoryItem,
   type DuplicateCluster,
   type LibraryAnalytics,
   type LibraryHealthScanResult,
@@ -65,6 +68,9 @@ export function Analytics() {
   const [auditorPrefer, setAuditorPrefer] = useState<
     'officialness' | 'most_played' | 'earliest_liked'
   >('officialness');
+  const [auditorSubTab, setAuditorSubTab] = useState<'clusters' | 'history'>('clusters');
+  const [dedupHistory, setDedupHistory] = useState<DedupHistoryItem[]>([]);
+  const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<LibraryAnalytics | null>(null);
   const [logs, setLogs] = useState<SyncLog[]>([]);
   const [clusters, setClusters] = useState<DuplicateCluster[]>([]);
@@ -130,13 +136,15 @@ export function Analytics() {
   const loadAll = async (prefer = auditorPrefer) => {
     setLoading(true);
     try {
-      const [aRes, dRes] = await Promise.all([
+      const [aRes, dRes, hRes] = await Promise.all([
         api.getAnalytics(),
         api.getDuplicateClusters(prefer),
+        api.getDedupHistory(),
       ]);
       setAnalytics(aRes.analytics);
       setLogs(aRes.recentLogs);
       setClusters(dRes.clusters);
+      setDedupHistory(hRes.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load analytics');
     } finally {
@@ -162,15 +170,36 @@ export function Analytics() {
     setNotice(null);
     setBusyCluster(cluster.fingerprint);
     try {
-      const res = await api.consolidateDuplicates(removeIds, true);
+      const keptTrack = cluster.tracks.find((t) => t.id === keepId);
+      const res = await api.consolidateDuplicates(removeIds, true, {
+        keepTrackId: keepId,
+        keepTrackName: keptTrack ? `${keptTrack.name} (${keptTrack.albumName})` : '',
+      });
       setNotice(
-        `Consolidated "${cluster.canonicalTitle}" — removed ${res.removedCount} duplicate edition(s).`
+        `Consolidated "${cluster.canonicalTitle}" — removed ${res.removedCount} duplicate edition(s). Changed your mind? Open History & Undo to restore.`
       );
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to consolidate duplicates');
     } finally {
       setBusyCluster(null);
+    }
+  };
+
+  const handleUndoDedup = async (item: DedupHistoryItem) => {
+    setError(null);
+    setNotice(null);
+    setUndoBusyId(item.id);
+    try {
+      await api.undoDedupHistory(item.id);
+      setNotice(
+        `Restored "${item.name}" (${item.albumName}) back to your Spotify Liked Songs and local library!`
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to undo deduplication');
+    } finally {
+      setUndoBusyId(null);
     }
   };
 
@@ -392,6 +421,110 @@ export function Analytics() {
       ) : tab === 'auditor' ? (
         /* DUPLICATE & ALTERNATE EDITION AUDITOR TAB */
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl border border-slate-800 bg-[#131822] p-1">
+              <button
+                type="button"
+                onClick={() => setAuditorSubTab('clusters')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  auditorSubTab === 'clusters'
+                    ? 'bg-amber-400 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <CopyCheck className="h-3.5 w-3.5" />
+                Active Clusters ({clusters.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditorSubTab('history')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  auditorSubTab === 'history'
+                    ? 'bg-sky-400 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                History &amp; Undo ({dedupHistory.filter((h) => !h.undoneAt).length})
+              </button>
+            </div>
+          </div>
+
+          {auditorSubTab === 'history' ? (
+            <div className="space-y-3">
+              {dedupHistory.length === 0 ? (
+                <div className="rounded-2xl border border-slate-800 bg-[#131822] p-10 text-center text-sm text-slate-400">
+                  No deduplication history yet. Any duplicate editions you clean up will appear here
+                  with 1-click Undo (Re-Like on Spotify).
+                </div>
+              ) : (
+                dedupHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center ${
+                      item.undoneAt
+                        ? 'border-slate-800/60 bg-[#131822]/50 opacity-70'
+                        : 'border-slate-800 bg-[#131822]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {item.albumImageUrl ? (
+                        <img
+                          src={item.albumImageUrl}
+                          alt={item.albumName}
+                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-500">
+                          <Music className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={item.externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 truncate text-xs font-semibold text-white hover:text-emerald-400"
+                          >
+                            {item.name}
+                            <ExternalLink className="h-3 w-3 opacity-50" />
+                          </a>
+                          <span className="truncate text-xs text-slate-400">
+                            — {item.primaryArtist}
+                          </span>
+                          {item.undoneAt && (
+                            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              Restored
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-400">
+                          Removed Album: <span className="text-slate-300">{item.albumName}</span> •{' '}
+                          Liked {new Date(item.addedAt).toLocaleDateString()} • Removed{' '}
+                          {new Date(item.removedAt + 'Z').toLocaleString()}
+                          {item.keptTrackName ? ` • Kept: ${item.keptTrackName}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!item.undoneAt && (
+                      <button
+                        type="button"
+                        disabled={undoBusyId === item.id}
+                        onClick={() => handleUndoDedup(item)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500 hover:text-slate-950 disabled:opacity-40 cursor-pointer"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {undoBusyId === item.id ? 'Restoring...' : 'Undo (Re-Like)'}
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <>
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/20 bg-[#131822] p-5 text-xs text-slate-300 sm:flex-row sm:items-center">
             <div>
               <strong className="text-amber-300">The "40 Versions of Master of Puppets" Fix:</strong>{' '}
@@ -532,6 +665,8 @@ export function Analytics() {
                 </div>
               ))}
             </div>
+          )}
+            </>
           )}
         </div>
       ) : null}

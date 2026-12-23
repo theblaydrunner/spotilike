@@ -647,11 +647,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ entries, minMsPlayed }),
     }),
-  consolidateDuplicates: (removeTrackIds: string[], alsoUnlikeOnSpotify = true) =>
+  consolidateDuplicates: (
+    removeTrackIds: string[],
+    alsoUnlikeOnSpotify = true,
+    keepInfo?: { keepTrackId?: string; keepTrackName?: string }
+  ) =>
     request<{ ok: boolean; removedCount: number }>('/api/auditor/consolidate', {
       method: 'POST',
-      body: JSON.stringify({ removeTrackIds, alsoUnlikeOnSpotify }),
+      body: JSON.stringify({
+        removeTrackIds,
+        alsoUnlikeOnSpotify,
+        keepTrackId: keepInfo?.keepTrackId,
+        keepTrackName: keepInfo?.keepTrackName,
+      }),
     }),
+  getDedupHistory: () => request<{ items: DedupHistoryItem[] }>('/api/auditor/history'),
+  undoDedupHistory: (id: string) =>
+    request<{ ok: boolean; trackName?: string; albumName?: string }>(
+      `/api/auditor/history/${encodeURIComponent(id)}/undo`,
+      { method: 'POST' }
+    ),
   getLockStatus: () => request<{ enabled: boolean; unlocked: boolean }>('/api/lock/status'),
   unlockApp: (passcode: string) =>
     request<{ ok: boolean; unlocked: boolean }>('/api/lock/unlock', {
@@ -864,6 +879,23 @@ export interface BrokenTrackIssue {
   issueType: 'unavailable' | 'relinked';
   reason: string;
   replacement: ReplacementCandidate | null;
+}
+
+export interface DedupHistoryItem {
+  id: string;
+  trackId: string;
+  name: string;
+  primaryArtist: string;
+  albumName: string;
+  albumImageUrl: string;
+  releaseYear: number | null;
+  addedAt: string;
+  playCount: number;
+  externalUrl: string;
+  keptTrackId: string | null;
+  keptTrackName: string;
+  removedAt: string;
+  undoneAt: string | null;
 }
 
 export interface LibraryHealthScanResult {

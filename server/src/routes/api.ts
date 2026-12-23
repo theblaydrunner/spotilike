@@ -39,6 +39,7 @@ import {
   getAllTracks,
   getArchiveById,
   getDb,
+  getDedupHistoryById,
   getLibraryStats,
   getManagedPlaylistById,
   getPlaylistOverrides,
@@ -46,11 +47,15 @@ import {
   getSetting,
   getSpotifyAuth,
   getTrackById,
+  listDedupHistory,
   listDismissals,
   listManagedPlaylists,
   listPlaylistArchives,
   listStagedSuggestions,
+  markDedupHistoryUndone,
+  recordDedupHistory,
   removeDismissal,
+  restoreFullTrackRecord,
   setPlaylistOverride,
   setSetting,
   setStagedSuggestionChecked,
@@ -1312,6 +1317,10 @@ apiRouter.post('/auditor/consolidate', async (req, res) => {
   const removeIds = Array.isArray(req.body?.removeTrackIds)
     ? req.body.removeTrackIds.map(String).filter(Boolean)
     : [];
+  const keepTrackId =
+    typeof req.body?.keepTrackId === 'string' ? req.body.keepTrackId.trim() : null;
+  const keepTrackName =
+    typeof req.body?.keepTrackName === 'string' ? req.body.keepTrackName.trim() : '';
   const alsoUnlikeOnSpotify = req.body?.alsoUnlikeOnSpotify !== false;
 
   if (removeIds.length === 0) {
@@ -1326,6 +1335,18 @@ apiRouter.post('/auditor/consolidate', async (req, res) => {
     const db = getDb();
     const stmt = db.prepare('DELETE FROM tracks WHERE id = ?');
     for (const id of removeIds) {
+      const existing = getTrackById(id, db);
+      if (existing) {
+        recordDedupHistory(
+          {
+            id: crypto.randomUUID(),
+            track: existing,
+            keptTrackId: keepTrackId,
+            keptTrackName: keepTrackName,
+          },
+          db
+        );
+      }
       stmt.run(id);
     }
     res.json({ ok: true, removedCount: removeIds.length });
@@ -1335,6 +1356,56 @@ apiRouter.post('/auditor/consolidate', async (req, res) => {
       ? 'Spotify returned 403 Forbidden — please reconnect Spotify once in Settings so Spotilike gets the user-library-modify permission.'
       : msg;
     res.status(400).json({ error: friendly });
+  }
+});
+
+apiRouter.get('/auditor/history', (_req, res) => {
+  const rows = listDedupHistory(200);
+  const items = rows.map((r) => {
+    const track = JSON.parse(r.track_json) as TrackRecord;
+    return {
+      id: r.id,
+      trackId: r.track_id,
+      name: track.name,
+      primaryArtist: track.primary_artist,
+      albumName: track.album_name,
+      albumImageUrl: track.album_image_url,
+      releaseYear: track.release_year,
+      addedAt: track.added_at,
+      playCount: track.play_count || 0,
+      externalUrl: track.external_url || `https://open.spotify.com/track/${track.id}`,
+      keptTrackId: r.kept_track_id,
+      keptTrackName: r.kept_track_name,
+      removedAt: r.removed_at,
+      undoneAt: r.undone_at,
+    };
+  });
+  res.json({ items });
+});
+
+apiRouter.post('/auditor/history/:id/undo', async (req, res) => {
+  const entry = getDedupHistoryById(req.params.id);
+  if (!entry) {
+    res.status(404).json({ error: 'History entry not found.' });
+    return;
+  }
+  if (entry.undone_at) {
+    res.json({ ok: true, alreadyUndone: true });
+    return;
+  }
+
+  try {
+    const track = JSON.parse(entry.track_json) as TrackRecord;
+    if (getSpotifyAuth()) {
+      await saveTracksToLikedSongs([track.id]);
+    }
+    restoreFullTrackRecord(track);
+    markDedupHistoryUndone(entry.id);
+    res.json({ ok: true, trackName: track.name, albumName: track.album_name });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to undo deduplication.',
+    });
   }
 });
 
