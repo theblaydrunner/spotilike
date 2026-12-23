@@ -396,16 +396,32 @@ export async function createSpotifyPlaylist(
 
 export async function fetchPlaylistTrackIds(playlistId: string): Promise<Set<string>> {
   const ids = new Set<string>();
-  let nextUrl: string | null = `/playlists/${encodeURIComponent(playlistId)}/tracks?fields=items(track(id)),next&limit=100`;
+  const encodedId = encodeURIComponent(playlistId);
+  // Spotify 2026 Web API: /playlists/{id}/items (replaces deprecated /tracks)
+  let nextUrl: string | null = `/playlists/${encodedId}/items?limit=100&additional_types=track`;
 
   while (nextUrl) {
-    const page: {
-      items?: Array<{ track?: { id?: string | null } | null; item?: { id?: string | null } | null }>;
+    let page: {
+      items?: Array<{
+        item?: { id?: string | null } | null;
+        track?: { id?: string | null } | null;
+      }>;
       next?: string | null;
-    } = await spotifyFetch(nextUrl);
+    };
+    try {
+      page = await spotifyFetch(nextUrl);
+    } catch (err) {
+      // Fallback to legacy /tracks only on 404
+      if (nextUrl.includes('/items') && err instanceof Error && /Spotify API 404/.test(err.message)) {
+        nextUrl = `/playlists/${encodedId}/tracks?fields=items(track(id)),next&limit=100`;
+        page = await spotifyFetch(nextUrl);
+      } else {
+        throw err;
+      }
+    }
 
     for (const entry of page.items || []) {
-      const id = entry.track?.id || entry.item?.id;
+      const id = entry.item?.id || entry.track?.id;
       if (id) ids.add(id);
     }
     nextUrl = page.next || null;
@@ -421,10 +437,21 @@ export async function addTracksToSpotifyPlaylist(
   const encodedId = encodeURIComponent(playlistId);
   for (let i = 0; i < uris.length; i += 100) {
     const batch = uris.slice(i, i + 100);
-    await spotifyFetch(`/playlists/${encodedId}/tracks`, {
-      method: 'POST',
-      body: JSON.stringify({ uris: batch }),
-    });
+    try {
+      await spotifyFetch(`/playlists/${encodedId}/items`, {
+        method: 'POST',
+        body: JSON.stringify({ uris: batch }),
+      });
+    } catch (err) {
+      if (err instanceof Error && /Spotify API 404/.test(err.message)) {
+        await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+          method: 'POST',
+          body: JSON.stringify({ uris: batch }),
+        });
+      } else {
+        throw err;
+      }
+    }
   }
 }
 
@@ -435,10 +462,21 @@ export async function removeTracksFromSpotifyPlaylist(
   const encodedId = encodeURIComponent(playlistId);
   for (let i = 0; i < uris.length; i += 100) {
     const batch = uris.slice(i, i + 100);
-    await spotifyFetch(`/playlists/${encodedId}/tracks`, {
-      method: 'DELETE',
-      body: JSON.stringify({ tracks: batch.map((uri) => ({ uri })) }),
-    });
+    try {
+      await spotifyFetch(`/playlists/${encodedId}/items`, {
+        method: 'DELETE',
+        body: JSON.stringify({ items: batch.map((uri) => ({ uri })) }),
+      });
+    } catch (err) {
+      if (err instanceof Error && /Spotify API (400|404)/.test(err.message)) {
+        await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+          method: 'DELETE',
+          body: JSON.stringify({ tracks: batch.map((uri) => ({ uri })) }),
+        });
+      } else {
+        throw err;
+      }
+    }
   }
 }
 
@@ -448,10 +486,21 @@ export async function replaceSpotifyPlaylistTracks(
 ): Promise<void> {
   const encodedId = encodeURIComponent(playlistId);
   const firstBatch = uris.slice(0, 100);
-  await spotifyFetch(`/playlists/${encodedId}/tracks`, {
-    method: 'PUT',
-    body: JSON.stringify({ uris: firstBatch }),
-  });
+  try {
+    await spotifyFetch(`/playlists/${encodedId}/items`, {
+      method: 'PUT',
+      body: JSON.stringify({ uris: firstBatch }),
+    });
+  } catch (err) {
+    if (err instanceof Error && /Spotify API 404/.test(err.message)) {
+      await spotifyFetch(`/playlists/${encodedId}/tracks`, {
+        method: 'PUT',
+        body: JSON.stringify({ uris: firstBatch }),
+      });
+    } else {
+      throw err;
+    }
+  }
   if (uris.length > 100) {
     await addTracksToSpotifyPlaylist(playlistId, uris.slice(100));
   }

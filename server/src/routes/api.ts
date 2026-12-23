@@ -97,6 +97,7 @@ import { buildPresetCatalog } from '../rules/presets.js';
 import {
   applyPrefixToAllManagedPlaylists,
   formatSpotifyPlaylistTitle,
+  infuseManagedPlaylist,
   syncAllEnabledPlaylists,
   syncManagedPlaylist,
 } from '../rules/syncPlaylists.js';
@@ -793,6 +794,18 @@ apiRouter.post('/playlists/:id/sync', async (req, res) => {
     res.json({ ok: true, summary, playlist: formatManagedPlaylist(updated, getAllTracks()) });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Playlist sync failed.' });
+  }
+});
+
+apiRouter.post('/playlists/:id/infuse', async (req, res) => {
+  const count = Math.min(30, Math.max(3, Number(req.body?.count || 10)));
+  const customQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : undefined;
+  try {
+    const result = await infuseManagedPlaylist(req.params.id, count, customQuery);
+    const updated = getManagedPlaylistById(req.params.id)!;
+    res.json({ ok: true, ...result, playlist: formatManagedPlaylist(updated, getAllTracks()) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Playlist infusion failed.' });
   }
 });
 

@@ -22,6 +22,12 @@ export interface PlaylistCurationFilters {
   excludeSkits?: boolean;
   maxTracksPerArtist?: number | null;
   sortMode?: PlaylistSortMode;
+  // Smart Discovery Auto-Infusion settings (v1.9.1)
+  autoInfuseEnabled?: boolean;
+  autoInfuseCount?: number; // how many fresh unowned songs to infuse per trigger (default 10)
+  autoInfuseMinNewLikes?: number; // only trigger after N new liked songs added (default 50)
+  autoInfuseLastLibraryCount?: number;
+  autoInfuseQuery?: string; // optional custom DNA query override (defaults to playlist name)
 }
 
 export interface CurationResult {

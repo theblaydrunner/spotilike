@@ -7,10 +7,13 @@ import {
   getSpotifyAuth,
   listManagedPlaylists,
   setSetting,
+  updateManagedPlaylist,
   updateManagedPlaylistSyncResult,
   upsertPlaylistHistory,
   type ManagedPlaylistRecord,
 } from '../db.js';
+import { runPublicPlaylistDnaScan } from '../playlistDna.js';
+import { resolveTrackToSpotify } from '../suggestions/resolver.js';
 import {
   addTracksToSpotifyPlaylist,
   createSpotifyPlaylist,
@@ -182,6 +185,20 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
       lastError: null,
     });
 
+    // Optional Auto-Infuse: only triggers once user has added >= autoInfuseMinNewLikes new liked songs
+    if (filters.autoInfuseEnabled && spotifyIds[0]) {
+      const threshold = Math.max(10, Number(filters.autoInfuseMinNewLikes || 50));
+      const lastCount = Number(filters.autoInfuseLastLibraryCount || 0);
+      if (allTracks.length - lastCount >= threshold) {
+        try {
+          const infuseCount = Math.min(30, Math.max(3, Number(filters.autoInfuseCount || 10)));
+          await infuseManagedPlaylist(record.id, infuseCount, filters.autoInfuseQuery);
+        } catch (infuseErr) {
+          console.error(`[playlists] auto-infuse skipped for "${record.name}":`, infuseErr);
+        }
+      }
+    }
+
     return {
       playlistId: record.id,
       name: record.name,
@@ -199,6 +216,83 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
     });
     throw err;
   }
+}
+
+export async function infuseManagedPlaylist(
+  id: string,
+  count = 10,
+  customQuery?: string
+): Promise<{
+  infusedCount: number;
+  infusedTracks: Array<{ title: string; artist: string }>;
+  libraryCountAtInfuse: number;
+}> {
+  if (!getSpotifyAuth()) {
+    throw new Error('Spotify is not connected.');
+  }
+  const record = getManagedPlaylistById(id);
+  if (!record) {
+    throw new Error('Managed playlist not found.');
+  }
+
+  let spotifyIds: string[] = JSON.parse(record.spotify_playlist_ids_json || '[]');
+  if (spotifyIds.length === 0) {
+    await syncManagedPlaylist(id);
+    const refreshed = getManagedPlaylistById(id)!;
+    spotifyIds = JSON.parse(refreshed.spotify_playlist_ids_json || '[]');
+  }
+  const targetSpotifyId = spotifyIds[0];
+  if (!targetSpotifyId) {
+    throw new Error('Could not resolve target Spotify playlist.');
+  }
+
+  const allTracks = getAllTracks();
+  const filters = JSON.parse(record.filters_json || '{}') as PlaylistCurationFilters;
+  const query = (customQuery || filters.autoInfuseQuery || record.name).trim();
+
+  const report = await runPublicPlaylistDnaScan(query, allTracks, {
+    sources: { deezer: true, listenbrainz: true, spotify: false },
+    depth: 'quick',
+    hideUnofficialCovers: true,
+  });
+
+  const existingRemoteIds = await fetchPlaylistTrackIds(targetSpotifyId);
+  const toAddUris: string[] = [];
+  const infusedTracks: Array<{ title: string; artist: string }> = [];
+
+  for (const cand of report.newDiscoveries) {
+    if (toAddUris.length >= count) break;
+    try {
+      const hit = await resolveTrackToSpotify(cand.title, cand.artist, {
+        preferCanonicalAlbum: true,
+      });
+      if (!hit?.uri) continue;
+      const trackId = hit.uri.split(':').pop() || '';
+      if (trackId && existingRemoteIds.has(trackId)) continue;
+      if (toAddUris.includes(hit.uri)) continue;
+      toAddUris.push(hit.uri);
+      infusedTracks.push({ title: hit.trackName, artist: cand.artist });
+    } catch {
+      // skip unresolved
+    }
+  }
+
+  if (toAddUris.length > 0) {
+    await addTracksToSpotifyPlaylist(targetSpotifyId, toAddUris);
+  }
+
+  // Record current library count so Auto-Infuse waits for N new likes before triggering again
+  const nextFilters: PlaylistCurationFilters = {
+    ...filters,
+    autoInfuseLastLibraryCount: allTracks.length,
+  };
+  updateManagedPlaylist(record.id, { filtersJson: JSON.stringify(nextFilters) });
+
+  return {
+    infusedCount: toAddUris.length,
+    infusedTracks,
+    libraryCountAtInfuse: allTracks.length,
+  };
 }
 
 export async function syncAllEnabledPlaylists(
