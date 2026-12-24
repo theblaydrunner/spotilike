@@ -78,6 +78,7 @@ import {
   getEnrichmentSettings,
   requestStopEnrichment,
   runEnrichmentBatch,
+  runRepairUntaggedTracks,
 } from '../enrichment/pipeline.js';
 import { uniqueStrings } from '../enrichment/taxonomy.js';
 import {
@@ -557,6 +558,17 @@ apiRouter.post('/enrichment/trigger', (req, res) => {
 apiRouter.post('/enrichment/stop', (_req, res) => {
   requestStopEnrichment();
   res.json({ ok: true });
+});
+
+apiRouter.post('/enrichment/repair-empty', async (_req, res) => {
+  try {
+    const result = await runRepairUntaggedTracks();
+    res.json({ ok: true, ...result, enrichmentState: getEnrichmentProgress() });
+  } catch (err) {
+    res.status(409).json({
+      error: err instanceof Error ? err.message : 'Repair untagged tracks failed.',
+    });
+  }
 });
 
 apiRouter.post('/enrichment/test-lastfm', async (req, res) => {

@@ -459,6 +459,13 @@ export const api = {
       body: JSON.stringify({ limit, force }),
     }),
   stopEnrichment: () => request<{ ok: boolean }>('/api/enrichment/stop', { method: 'POST' }),
+  repairUntaggedTracks: () =>
+    request<{
+      ok: boolean;
+      inheritedCount: number;
+      queuedCount: number;
+      enrichmentState: EnrichmentState;
+    }>('/api/enrichment/repair-empty', { method: 'POST' }),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',

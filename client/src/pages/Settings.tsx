@@ -609,15 +609,34 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                 Stop ({status?.enrichmentState.processed}/{status?.enrichmentState.totalTarget})
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleRunEnrichment}
-                disabled={totalTracks === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 cursor-pointer"
-              >
-                <Play className="h-3 w-3 fill-current" />
-                Run Enrichment
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await api.repairUntaggedTracks();
+                      await refreshStatus();
+                    } catch {
+                      // handled by status bar
+                    }
+                  }}
+                  disabled={totalTracks === 0}
+                  title="Inherits tags from same-artist tracks and re-scans untagged Remaster/feat. tracks"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Fix Untagged
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunEnrichment}
+                  disabled={totalTracks === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 cursor-pointer"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Run Enrichment
+                </button>
+              </>
             )}
           </div>
         </div>

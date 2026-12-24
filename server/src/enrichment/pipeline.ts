@@ -1,5 +1,6 @@
 import {
   getAllSettings,
+  getAllTracks,
   getTrackById,
   getUnenrichedTracks,
   updateTrackEnrichment,
@@ -225,4 +226,95 @@ export async function enrichSingleTrackById(trackId: string): Promise<TrackRecor
   const settings = getEnrichmentSettings();
   await enrichTrackCollection([track], settings);
   return getTrackById(trackId);
+}
+
+/**
+ * Finds all tracks that were marked enriched but still have empty genres (e.g. due to
+ * "- Remastered 2012" / "(feat. ...)" titles or transient rate-limits).
+ * 1. Instantly inherits genre/mood/nationality from sibling tracks by the same primary artist.
+ * 2. Re-runs the upgraded clean-title + artist-fallback enrichment on the rest.
+ */
+export async function runRepairUntaggedTracks(): Promise<{
+  inheritedCount: number;
+  queuedCount: number;
+}> {
+  if (progress.running) {
+    throw new Error('Enrichment is already running.');
+  }
+
+  const allTracks = getAllTracks();
+  const artistTags = new Map<
+    string,
+    { genres: string[]; subgenres: string[]; moods: string[]; nationality: string | null }
+  >();
+
+  for (const t of allTracks) {
+    const g = JSON.parse(t.genres_json || '[]') as string[];
+    if (g.length === 0) continue;
+    const key = t.primary_artist.trim().toLowerCase();
+    if (!artistTags.has(key)) {
+      artistTags.set(key, {
+        genres: g,
+        subgenres: JSON.parse(t.subgenres_json || '[]') as string[],
+        moods: JSON.parse(t.moods_json || '[]') as string[],
+        nationality: t.nationality,
+      });
+    }
+  }
+
+  const untagged = allTracks.filter((t) => {
+    if (t.manual_override === 1) return false;
+    const g = JSON.parse(t.genres_json || '[]') as string[];
+    return g.length === 0;
+  });
+
+  let inheritedCount = 0;
+  const stillNeedsLookup: TrackRecord[] = [];
+
+  for (const t of untagged) {
+    const sibling = artistTags.get(t.primary_artist.trim().toLowerCase());
+    if (sibling && sibling.genres.length > 0) {
+      updateTrackEnrichment(t.id, {
+        genres: sibling.genres,
+        subgenres: sibling.subgenres,
+        moods: sibling.moods,
+        vibes: JSON.parse(t.vibes_json || '[]') as string[],
+        nationality: t.nationality || sibling.nationality,
+        sources: uniqueStrings([
+          ...(JSON.parse(t.enrichment_sources_json || '[]') as string[]),
+          'artist_inherit',
+        ]),
+        error: null,
+      });
+      inheritedCount += 1;
+    } else {
+      stillNeedsLookup.push(t);
+    }
+  }
+
+  if (stillNeedsLookup.length === 0) {
+    return { inheritedCount, queuedCount: 0 };
+  }
+
+  const settings = getEnrichmentSettings();
+  stopRequested = false;
+  progress.running = true;
+  progress.processed = 0;
+  progress.totalTarget = stillNeedsLookup.length;
+  progress.currentTrack = null;
+  progress.startedAt = new Date().toISOString();
+  progress.lastError = null;
+
+  void enrichTrackCollection(stillNeedsLookup, settings)
+    .catch((err) => {
+      progress.lastError = err instanceof Error ? err.message : String(err);
+    })
+    .finally(() => {
+      progress.running = false;
+      progress.currentTrack = null;
+      progress.lastFinishedAt = new Date().toISOString();
+      stopRequested = false;
+    });
+
+  return { inheritedCount, queuedCount: stillNeedsLookup.length };
 }
