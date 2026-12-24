@@ -92,6 +92,8 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [error, setError] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
   const [coverPlaylistId, setCoverPlaylistId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ManagedPlaylist | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // Smart Discovery Infusion modal state
   const [infusePlaylist, setInfusePlaylist] = useState<ManagedPlaylist | null>(null);
   const [infuseCount, setInfuseCount] = useState(10);
@@ -325,10 +327,25 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     return managed.filter((p) => (p.folder || '').trim() === selectedFolder);
   }, [managed, selectedFolder]);
 
-  const handleDelete = async (id: string) => {
-    await api.deletePlaylist(id);
-    await loadData();
-    await refreshStatus();
+  const handleConfirmDelete = async (alsoDeleteOnSpotify: boolean) => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await api.deletePlaylist(deleteTarget.id, alsoDeleteOnSpotify);
+      if (alsoDeleteOnSpotify && res.spotifyErrors && res.spotifyErrors.length > 0) {
+        setError(
+          `Removed from Spotilike, but Spotify returned an error removing the playlist: ${res.spotifyErrors[0]}`
+        );
+      }
+      setDeleteTarget(null);
+      await loadData();
+      await refreshStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete playlist');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleGenerateAiConcepts = async () => {
@@ -634,8 +651,8 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
                   <button
                     type="button"
-                    onClick={() => handleDelete(pl.id)}
-                    title="Remove from Spotilike (keeps Spotify playlist)"
+                    onClick={() => setDeleteTarget(pl)}
+                    title="Delete playlist (Spotilike only or Spotilike + Spotify)"
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -1141,6 +1158,51 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           playlistId={coverPlaylistId}
           onClose={() => setCoverPlaylistId(null)}
         />
+      )}
+
+      {/* Delete Confirmation Modal (Spotilike Only vs Spotilike + Spotify) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Delete &ldquo;{deleteTarget.name}&rdquo;?
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Choose whether to just stop Spotilike from syncing it, or also remove the playlist
+                  from your Spotify library.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete(true)}
+                className="w-full rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? 'Deleting...' : 'Delete from Spotilike AND Spotify'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete(false)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+              >
+                Remove from Spotilike Only (Keep on Spotify)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Smart Discovery Infusion & Auto-Infuse Modal */}

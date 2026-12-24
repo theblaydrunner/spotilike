@@ -774,10 +774,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  deletePlaylist: (id: string) =>
-    request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+  deletePlaylist: (id: string, alsoDeleteOnSpotify = false) =>
+    request<{ ok: boolean; spotifyDeletedCount?: number; spotifyErrors?: string[] }>(
+      `/api/playlists/${encodeURIComponent(id)}${
+        alsoDeleteOnSpotify ? '?alsoDeleteOnSpotify=true' : ''
+      }`,
+      {
+        method: 'DELETE',
+      }
+    ),
   syncPlaylist: (id: string) =>
     request<{ ok: boolean; playlist: ManagedPlaylist }>(
       `/api/playlists/${encodeURIComponent(id)}/sync`,

@@ -629,6 +629,26 @@ export async function updateSpotifyPlaylistDetails(
   });
 }
 
+export async function unfollowSpotifyPlaylist(playlistId: string): Promise<void> {
+  const uri = playlistId.startsWith('spotify:playlist:')
+    ? playlistId
+    : `spotify:playlist:${playlistId}`;
+  try {
+    // Spotify 2026 Web API: unified DELETE /v1/me/library?uris=spotify:playlist:{id}
+    await spotifyFetch(`/me/library?uris=${encodeURIComponent(uri)}`, {
+      method: 'DELETE',
+    });
+  } catch (err) {
+    if (err instanceof Error && /Spotify API (400|404)/.test(err.message)) {
+      await spotifyFetch(`/playlists/${encodeURIComponent(playlistId)}/followers`, {
+        method: 'DELETE',
+      });
+    } else {
+      throw err;
+    }
+  }
+}
+
 export async function uploadSpotifyPlaylistCover(
   playlistId: string,
   base64Jpeg: string

@@ -139,6 +139,7 @@ import {
   removeTracksFromLikedSongs,
   resolveRedirectInfo,
   saveTracksToLikedSongs,
+  unfollowSpotifyPlaylist,
 } from '../spotify.js';
 import { resolveTrackToSpotify } from '../suggestions/resolver.js';
 import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
@@ -749,13 +750,31 @@ apiRouter.post('/playlists/:id/cover', async (req, res) => {
   }
 });
 
-apiRouter.delete('/playlists/:id', (req, res) => {
-  const ok = deleteManagedPlaylist(req.params.id);
-  if (!ok) {
+apiRouter.delete('/playlists/:id', async (req, res) => {
+  const alsoDeleteOnSpotify =
+    req.query.alsoDeleteOnSpotify === 'true' || req.query.alsoDeleteOnSpotify === '1';
+  const existing = getManagedPlaylistById(req.params.id);
+  if (!existing) {
     res.status(404).json({ error: 'Managed playlist not found.' });
     return;
   }
-  res.json({ ok: true });
+
+  let spotifyDeletedCount = 0;
+  const spotifyErrors: string[] = [];
+  if (alsoDeleteOnSpotify && getSpotifyAuth()) {
+    const spotifyIds: string[] = JSON.parse(existing.spotify_playlist_ids_json || '[]');
+    for (const spId of spotifyIds) {
+      try {
+        await unfollowSpotifyPlaylist(spId);
+        spotifyDeletedCount += 1;
+      } catch (err) {
+        spotifyErrors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
+  deleteManagedPlaylist(req.params.id);
+  res.json({ ok: true, spotifyDeletedCount, spotifyErrors });
 });
 
 apiRouter.get('/playlists/:id/overrides', (req, res) => {
