@@ -19,6 +19,7 @@ import {
   normalizeArtistSimple,
   type PlaylistCurationFilters,
 } from '../rules/filters.js';
+import { isLikelyUnofficialOrCover } from '../playlistDna.js';
 import {
   addTracksToSpotifyPlaylist,
   createSpotifyPlaylist,
@@ -82,6 +83,11 @@ export async function generateSuggestionsForTarget(
 ): Promise<StagedSuggestionRecord[]> {
   const allTracks = getAllTracks();
   const ownedFingerprints = new Set(allTracks.map((t) => canonicalTrackFingerprint(t)));
+  const ownedTitles = new Set(
+    allTracks
+      .map((t) => canonicalTrackFingerprint(t).split('::')[0] || '')
+      .filter((title) => title.length >= 5)
+  );
 
   const dismissals = listDismissals();
   const dismissedTrackFps = new Set(
@@ -144,6 +150,12 @@ export async function generateSuggestionsForTarget(
     });
     if (!fp || fp.startsWith('::')) return;
     if (ownedFingerprints.has(fp)) return;
+    // Block unofficial covers & covers of songs the user already owns (e.g., Motörhead covering Enter Sandman)
+    const titleKey = fp.split('::')[0] || '';
+    if (titleKey.length >= 5 && ownedTitles.has(titleKey)) return;
+    if (isLikelyUnofficialOrCover({ title: input.title, artist: input.artist, album: input.album || '' })) {
+      return;
+    }
     if (dismissedTrackFps.has(fp)) return;
     if (mutedArtists.has(normalizeArtistSimple(input.artist))) return;
 

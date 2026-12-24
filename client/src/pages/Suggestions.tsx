@@ -797,7 +797,12 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
                               {s}
                             </span>
                           ))}
-                          <span className="font-mono text-slate-500">Pop {item.popularity}</span>
+                          <span
+                            title="Track popularity score (0–100)"
+                            className="font-mono text-slate-500"
+                          >
+                            Popularity {item.popularity}
+                          </span>
                         </div>
 
                         <button
