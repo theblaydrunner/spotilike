@@ -101,6 +101,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     cadence: PlaylistPreset['cadence'];
     maxTracks: number; // 0 = unlimited
     maxPerArtist: number; // 0 = no cap
+    minPopularity: number; // 0 = all cuts
     alsoInfuseCount: number; // 0 = don't infuse, else 5/10/15
     availableMatches: number;
   } | null>(null);
@@ -119,6 +120,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       cadence: preset.cadence,
       maxTracks: defaultCap || 50,
       maxPerArtist: preset.filters?.maxTracksPerArtist ?? 3,
+      minPopularity: preset.filters?.minPopularity ?? 0,
       alsoInfuseCount: 0,
       availableMatches: preset.matchCount,
     });
@@ -134,6 +136,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       cadence: 'live',
       maxTracks: Math.min(50, Math.max(20, concept.localMatchCount || 40)),
       maxPerArtist: 3,
+      minPopularity: 0,
       alsoInfuseCount: 0,
       availableMatches: concept.localMatchCount,
     });
@@ -154,6 +157,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           dedupAlternateVersions: true,
           maxTracks: createDraft.maxTracks > 0 ? createDraft.maxTracks : null,
           maxTracksPerArtist: createDraft.maxPerArtist > 0 ? createDraft.maxPerArtist : null,
+          minPopularity: createDraft.minPopularity > 0 ? createDraft.minPopularity : null,
           sortMode:
             createDraft.maxTracks > 0 && createDraft.maxTracks <= 40
               ? 'best_fit'
@@ -1280,42 +1284,71 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">
-                    Max Tracks Per Artist
-                  </label>
-                  <select
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-200">Max Per Artist</span>
+                    <span className="font-mono font-semibold text-sky-400">
+                      {createDraft.maxPerArtist === 0
+                        ? 'No Cap'
+                        : `${createDraft.maxPerArtist} / artist`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={6}
+                    step={1}
                     value={createDraft.maxPerArtist}
                     onChange={(e) =>
                       setCreateDraft({ ...createDraft, maxPerArtist: Number(e.target.value) })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
-                  >
-                    <option value={1}>1 per artist (Max Variety)</option>
-                    <option value={2}>2 per artist</option>
-                    <option value={3}>3 per artist (Balanced)</option>
-                    <option value={5}>5 per artist</option>
-                    <option value={0}>No artist cap</option>
-                  </select>
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">
-                    Optional Instant Discovery Infuse
-                  </label>
-                  <select
-                    value={createDraft.alsoInfuseCount}
+                <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-200">Mainstream Floor</span>
+                    <span className="font-mono font-semibold text-amber-400">
+                      {createDraft.minPopularity === 0
+                        ? 'All Cuts'
+                        : createDraft.minPopularity <= 30
+                        ? `Balanced (${createDraft.minPopularity}+)`
+                        : createDraft.minPopularity <= 55
+                        ? `Popular (${createDraft.minPopularity}+)`
+                        : `Hits Only (${createDraft.minPopularity}+)`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={75}
+                    step={5}
+                    value={createDraft.minPopularity}
                     onChange={(e) =>
-                      setCreateDraft({ ...createDraft, alsoInfuseCount: Number(e.target.value) })
+                      setCreateDraft({ ...createDraft, minPopularity: Number(e.target.value) })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
-                  >
-                    <option value={0}>My Liked Songs Only</option>
-                    <option value={5}>+5 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                    <option value={10}>+10 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                    <option value={15}>+15 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                  </select>
+                    className="w-full accent-amber-400 cursor-pointer"
+                  />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300">
+                  Optional Instant Discovery Infuse
+                </label>
+                <select
+                  value={createDraft.alsoInfuseCount}
+                  onChange={(e) =>
+                    setCreateDraft({ ...createDraft, alsoInfuseCount: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
+                >
+                  <option value={0}>My Liked Songs Only</option>
+                  <option value={5}>+5 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                  <option value={10}>+10 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                  <option value={15}>+15 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                </select>
               </div>
             </div>
 
