@@ -1,6 +1,7 @@
 import type { TrackRecord } from '../db.js';
 
 export type PlaylistSortMode =
+  | 'best_fit'
   | 'added_desc'
   | 'added_asc'
   | 'year_desc'
@@ -287,7 +288,8 @@ export function sequenceEnergyCurve(
 
 export function applyCurationFilters(
   inputTracks: TrackRecord[],
-  filters?: PlaylistCurationFilters | null
+  filters?: PlaylistCurationFilters | null,
+  relevanceScores?: Map<string, number>
 ): CurationResult {
   if (!filters) {
     return {
@@ -347,9 +349,21 @@ export function applyCurationFilters(
     current = deduped;
   }
 
-  // 3. Sorting (applied before artist cap so cap keeps top-ranked tracks)
-  const sortMode = filters.sortMode || 'added_desc';
-  if (sortMode === 'added_desc') {
+  // 3. Sorting (applied before artist cap & maxTracks so strict caps keep the strongest fits!)
+  const sortMode = filters.sortMode || (filters.maxTracks ? 'best_fit' : 'added_desc');
+  const fitScore = (t: TrackRecord): number => {
+    const ruleHits = relevanceScores?.get(t.id) || 1;
+    return (
+      ruleHits * 40 +
+      Math.min(40, (t.play_count || 0) * 6) +
+      scoreTrackOfficialness(t) * 0.35 +
+      (t.popularity || 0) * 0.2
+    );
+  };
+
+  if (sortMode === 'best_fit') {
+    current.sort((a, b) => fitScore(b) - fitScore(a) || b.added_at.localeCompare(a.added_at));
+  } else if (sortMode === 'added_desc') {
     current.sort((a, b) => b.added_at.localeCompare(a.added_at));
   } else if (sortMode === 'added_asc') {
     current.sort((a, b) => a.added_at.localeCompare(b.added_at));
@@ -363,6 +377,9 @@ export function applyCurationFilters(
     current.sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
   } else if (sortMode === 'plays_asc') {
     current.sort((a, b) => (a.play_count || 0) - (b.play_count || 0));
+  } else if (filters.maxTracks && filters.maxTracks > 0) {
+    // Even with flow sort modes (interleave/smart_shuffle/energy), pre-rank by best fit BEFORE capping to maxTracks!
+    current.sort((a, b) => fitScore(b) - fitScore(a));
   }
 
   // 3b. Optional mainstream / popularity floor
@@ -389,7 +406,12 @@ export function applyCurationFilters(
     current = capped;
   }
 
-  // 5. Flow sequencing (run after artist cap)
+  // 5. Optional total playlist size cap BEFORE flow sequencing so flow orders the top N best-fit tracks cleanly
+  if (filters.maxTracks && filters.maxTracks > 0 && current.length > filters.maxTracks) {
+    current = current.slice(0, Math.floor(filters.maxTracks));
+  }
+
+  // 6. Flow sequencing (run after artist cap & size cap)
   if (sortMode === 'interleave_artists') {
     current = interleaveByArtist(current);
   } else if (sortMode === 'smart_shuffle') {
@@ -398,11 +420,6 @@ export function applyCurationFilters(
     current = sequenceEnergyCurve(current, 'ramp');
   } else if (sortMode === 'energy_bell') {
     current = sequenceEnergyCurve(current, 'bell');
-  }
-
-  // 6. Optional total playlist size cap (keeps curated playlists tight & intentional)
-  if (filters.maxTracks && filters.maxTracks > 0 && current.length > filters.maxTracks) {
-    current = current.slice(0, Math.floor(filters.maxTracks));
   }
 
   return {

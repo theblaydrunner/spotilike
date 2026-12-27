@@ -408,6 +408,27 @@ export function evaluatePlaylistRule(
   }
 }
 
+function computeRuleRelevanceScores(
+  rule: PlaylistRule,
+  tracks: TrackRecord[]
+): Map<string, number> {
+  const scores = new Map<string, number>();
+  if (rule.category !== 'combination' || !rule.groups || rule.groups.length === 0) {
+    return scores;
+  }
+  const activeGroups = rule.groups.filter((g) => g.conditions && g.conditions.length > 0);
+  for (const t of tracks) {
+    let groupHits = 0;
+    for (const g of activeGroups) {
+      if (g.conditions.every((c) => trackMatchesCondition(t, c))) {
+        groupHits += 1;
+      }
+    }
+    scores.set(t.id, Math.max(1, groupHits));
+  }
+  return scores;
+}
+
 export function evaluatePlaylistWithCuration(
   rule: PlaylistRule,
   allTracks: TrackRecord[],
@@ -418,7 +439,8 @@ export function evaluatePlaylistWithCuration(
   }
 ): CurationResult {
   const baseMatched = evaluatePlaylistRule(rule, allTracks, options?.now);
-  const curated = applyCurationFilters(baseMatched, options?.filters);
+  const relevanceScores = computeRuleRelevanceScores(rule, baseMatched);
+  const curated = applyCurationFilters(baseMatched, options?.filters, relevanceScores);
 
   if (!options?.overrides || options.overrides.length === 0) {
     return curated;

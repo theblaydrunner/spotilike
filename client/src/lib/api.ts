@@ -37,6 +37,7 @@ export interface ComboRuleGroup {
 }
 
 export type PlaylistSortMode =
+  | 'best_fit'
   | 'added_desc'
   | 'added_asc'
   | 'year_desc'
