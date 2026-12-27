@@ -382,10 +382,13 @@ export function applyCurationFilters(
     current.sort((a, b) => fitScore(b) - fitScore(a));
   }
 
-  // 3b. Optional mainstream / popularity floor
+  // 3b. Optional mainstream / popularity floor (only enforced if tracks actually carry Spotify popularity scores)
   if (filters.minPopularity && filters.minPopularity > 0) {
-    const floor = Math.floor(filters.minPopularity);
-    current = current.filter((t) => (t.popularity || 0) >= floor);
+    const hasPopData = current.some((t) => (t.popularity || 0) > 0);
+    if (hasPopData) {
+      const floor = Math.floor(filters.minPopularity);
+      current = current.filter((t) => (t.popularity || 0) >= floor);
+    }
   }
 
   // 4. Max tracks per artist cap

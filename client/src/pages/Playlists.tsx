@@ -167,11 +167,17 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         syncNow: Boolean(status?.spotifyConnected),
       });
 
-      if (createDraft.alsoInfuseCount > 0 && status?.spotifyConnected) {
+      const autoFillDelta =
+        createDraft.maxTracks > 0 && createDraft.maxTracks > createDraft.availableMatches
+          ? Math.min(30, createDraft.maxTracks - createDraft.availableMatches)
+          : 0;
+      const totalInfuse = Math.min(30, createDraft.alsoInfuseCount + autoFillDelta);
+
+      if (totalInfuse > 0 && status?.spotifyConnected) {
         try {
           await api.infusePlaylist(
             created.playlist.id,
-            createDraft.alsoInfuseCount,
+            totalInfuse,
             createDraft.name.trim(),
             hasAi ? 'both' : 'dna'
           );
@@ -1281,6 +1287,18 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                       : 'Wide Selection'}
                   </span>
                 </div>
+                {createDraft.maxTracks > 0 &&
+                  createDraft.maxTracks > createDraft.availableMatches && (
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                      Your library has <strong>{createDraft.availableMatches}</strong> matches —
+                      Spotilike will automatically infuse{' '}
+                      <strong>
+                        +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)} fresh{' '}
+                        {hasAi ? 'AI + DNA' : 'DNA'} tracks
+                      </strong>{' '}
+                      to fill out the playlist!
+                    </div>
+                  )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
