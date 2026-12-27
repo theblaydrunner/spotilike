@@ -16,7 +16,7 @@ import {
 import { lookupItunesGenre } from './itunes.js';
 import { lookupLastFmTags } from './lastfm.js';
 import { lookupArtistMusicBrainz } from './musicbrainz.js';
-import { uniqueStrings } from './taxonomy.js';
+import { inferMoodsFromGenresAndSubgenres, uniqueStrings } from './taxonomy.js';
 
 export interface EnrichmentSettings {
   autoRun: boolean;
@@ -269,7 +269,34 @@ export async function runRepairUntaggedTracks(): Promise<{
   });
 
   let inheritedCount = 0;
+  let moodsBackfilledCount = 0;
   const stillNeedsLookup: TrackRecord[] = [];
+
+  // Instant offline pass: infer missing moods from existing genres/subgenres
+  for (const t of allTracks) {
+    if (t.manual_override === 1) continue;
+    const g = JSON.parse(t.genres_json || '[]') as string[];
+    const sg = JSON.parse(t.subgenres_json || '[]') as string[];
+    const m = JSON.parse(t.moods_json || '[]') as string[];
+    if (g.length > 0 && m.length === 0) {
+      const inferred = inferMoodsFromGenresAndSubgenres(g, sg);
+      if (inferred.length > 0) {
+        updateTrackEnrichment(t.id, {
+          genres: g,
+          subgenres: sg,
+          moods: inferred,
+          vibes: JSON.parse(t.vibes_json || '[]') as string[],
+          nationality: t.nationality,
+          sources: uniqueStrings([
+            ...(JSON.parse(t.enrichment_sources_json || '[]') as string[]),
+            'mood_infer',
+          ]),
+          error: null,
+        });
+        moodsBackfilledCount += 1;
+      }
+    }
+  }
 
   for (const t of untagged) {
     const sibling = artistTags.get(t.primary_artist.trim().toLowerCase());
@@ -293,7 +320,7 @@ export async function runRepairUntaggedTracks(): Promise<{
   }
 
   if (stillNeedsLookup.length === 0) {
-    return { inheritedCount, queuedCount: 0 };
+    return { inheritedCount: inheritedCount + moodsBackfilledCount, queuedCount: 0 };
   }
 
   const settings = getEnrichmentSettings();
@@ -316,5 +343,5 @@ export async function runRepairUntaggedTracks(): Promise<{
       stopRequested = false;
     });
 
-  return { inheritedCount, queuedCount: stillNeedsLookup.length };
+  return { inheritedCount: inheritedCount + moodsBackfilledCount, queuedCount: stillNeedsLookup.length };
 }

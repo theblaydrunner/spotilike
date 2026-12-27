@@ -135,13 +135,39 @@ const GENRE_ALIASES: Array<[RegExp, string]> = [
 ];
 
 const MOOD_ALIASES: Array<[RegExp, string]> = [
-  [/\b(chill|chillout|relax|relaxing|calm|mellow|ambient|downtempo|lounge|lo-?fi|dreamy|smooth|acoustic)\b/i, 'Chill'],
-  [/\b(high energy|energetic|workout|gym|hype|aggressive|intense|adrenaline|heavy|thrash|metal|punk|drum and bass|hardstyle)\b/i, 'High Energy'],
-  [/\b(party|club|dance|danceable|festival|banger|house|disco|reggaeton|edm|rave)\b/i, 'Party'],
-  [/\b(upbeat|happy|feel good|sunny|uplifting|fun|cheerful|bright|summer|funk)\b/i, 'Upbeat'],
-  [/\b(moody|sad|melanchol|dark|brooding|emotional|introspective|nostalgic|somber|bittersweet|emo|grunge|post-punk)\b/i, 'Moody'],
-  [/\b(beats|instrumental|hip hop|trap|groove|groovy|rhythmic|boombap|trip-hop|phonk)\b/i, 'Beats'],
+  [/\b(chill|chillout|relax|relaxing|calm|mellow|ambient|downtempo|lounge|lo-?fi|dreamy|smooth|acoustic|soft rock|folk|jazz|soul|r&b|rnb|bossa)\b/i, 'Chill'],
+  [/\b(high energy|energetic|workout|gym|hype|aggressive|intense|adrenaline|heavy|thrash|metal|hard rock|arena rock|glam|punk|industrial|drum and bass|hardstyle|techno|trance)\b/i, 'High Energy'],
+  [/\b(party|club|dance|danceable|festival|banger|house|disco|reggaeton|edm|rave|electronic)\b/i, 'Party'],
+  [/\b(upbeat|happy|feel good|sunny|uplifting|fun|cheerful|bright|summer|funk|pop rock|new wave|ska|reggae|dancehall|latin|j-pop|k-pop|pop)\b/i, 'Upbeat'],
+  [/\b(moody|sad|melanchol|dark|brooding|emotional|introspective|nostalgic|somber|bittersweet|emo|grunge|post-punk|blues|shoegaze|gothic|psychedelic|progressive|classical|soundtrack|score|indie)\b/i, 'Moody'],
+  [/\b(beats|instrumental|hip[- ]?hop|rap|trap|groove|groovy|rhythmic|boombap|trip-hop|phonk|dub)\b/i, 'Beats'],
 ];
+
+export function inferMoodsFromGenresAndSubgenres(
+  genres: string[],
+  subgenres: string[]
+): string[] {
+  const inferred = new Set<string>();
+  const combined = [...subgenres, ...genres];
+  for (const tag of combined) {
+    for (const [pattern, mood] of MOOD_ALIASES) {
+      if (pattern.test(tag)) {
+        inferred.add(mood);
+      }
+    }
+  }
+  // Fallback for generic plain "Rock" or "Country" when no subgenre matched
+  if (inferred.size === 0) {
+    const lowerGenres = genres.map((g) => g.toLowerCase());
+    if (lowerGenres.includes('rock')) inferred.add('High Energy');
+    else if (lowerGenres.includes('country') || lowerGenres.includes('bluegrass')) {
+      inferred.add('Chill');
+    } else if (lowerGenres.includes('swing') || lowerGenres.includes('baroque')) {
+      inferred.add('Moody');
+    }
+  }
+  return Array.from(inferred).slice(0, 3);
+}
 
 export function countryCodeToNationality(code?: string | null): string | null {
   if (!code) return null;
@@ -197,6 +223,15 @@ export function mapRawTagsToTaxonomy(rawTags: string[]): {
       if (/(rock|pop|metal|rap|hop|wave|core|step|funk|jazz|soul|house|techno|folk|punk|blues|electro)/i.test(tag)) {
         subgenres.add(toTitleCase(tag));
       }
+    }
+  }
+
+  if (moods.size === 0 && (genres.size > 0 || subgenres.size > 0)) {
+    for (const m of inferMoodsFromGenresAndSubgenres(
+      Array.from(genres),
+      Array.from(subgenres)
+    )) {
+      moods.add(m);
     }
   }
 
