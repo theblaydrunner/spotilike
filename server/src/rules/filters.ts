@@ -30,6 +30,7 @@ export interface PlaylistCurationFilters {
   autoInfuseMinNewLikes?: number; // only trigger after N new liked songs added (default 50)
   autoInfuseLastLibraryCount?: number;
   autoInfuseQuery?: string; // optional custom DNA query override (defaults to playlist name)
+  autoInfuseSource?: 'both' | 'ai' | 'dna';
 }
 
 export interface CurationResult {

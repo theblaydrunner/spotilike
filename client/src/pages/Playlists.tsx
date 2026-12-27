@@ -98,6 +98,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [infusePlaylist, setInfusePlaylist] = useState<ManagedPlaylist | null>(null);
   const [infuseCount, setInfuseCount] = useState(10);
   const [infuseQuery, setInfuseQuery] = useState('');
+  const [infuseSource, setInfuseSource] = useState<'both' | 'ai' | 'dna'>('both');
   const [autoInfuseEnabled, setAutoInfuseEnabled] = useState(false);
   const [autoInfuseMinNewLikes, setAutoInfuseMinNewLikes] = useState(50);
   const [infuseBusy, setInfuseBusy] = useState(false);
@@ -107,6 +108,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     setInfusePlaylist(pl);
     setInfuseCount(pl.filters?.autoInfuseCount || 10);
     setInfuseQuery(pl.filters?.autoInfuseQuery || pl.name);
+    setInfuseSource(
+      pl.filters?.autoInfuseSource ||
+        (status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
+          ? 'both'
+          : 'dna')
+    );
     setAutoInfuseEnabled(Boolean(pl.filters?.autoInfuseEnabled));
     setAutoInfuseMinNewLikes(pl.filters?.autoInfuseMinNewLikes || 50);
     setInfuseNotice(null);
@@ -118,9 +125,14 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     setInfuseNotice(null);
     setError(null);
     try {
-      const res = await api.infusePlaylist(infusePlaylist.id, infuseCount, infuseQuery.trim());
+      const res = await api.infusePlaylist(
+        infusePlaylist.id,
+        infuseCount,
+        infuseQuery.trim(),
+        infuseSource
+      );
       setInfuseNotice(
-        `Infused ${res.infusedCount} fresh crowd-favorite track${res.infusedCount === 1 ? '' : 's'} into "${infusePlaylist.name}" on Spotify!`
+        `Infused ${res.infusedCount} fresh track${res.infusedCount === 1 ? '' : 's'} into "${infusePlaylist.name}" on Spotify (source: ${res.sourceUsed || infuseSource})!`
       );
       await loadData();
     } catch (err) {
@@ -142,6 +154,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           autoInfuseCount: infuseCount,
           autoInfuseMinNewLikes,
           autoInfuseQuery: infuseQuery.trim(),
+          autoInfuseSource: infuseSource,
           autoInfuseLastLibraryCount:
             infusePlaylist.filters?.autoInfuseLastLibraryCount ?? status?.stats.totalTracks ?? 0,
         },
@@ -1237,6 +1250,35 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             )}
 
             <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Discovery Source
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'both', label: 'AI + DNA (Best)' },
+                      { id: 'ai', label: 'AI Curator Only' },
+                      { id: 'dna', label: 'Public DNA Only' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={opt.id === 'ai' && !hasAi}
+                      onClick={() => setInfuseSource(opt.id)}
+                      className={`rounded-xl border px-2.5 py-2 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${
+                        infuseSource === opt.id
+                          ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300 font-semibold'
+                          : 'border-slate-800 bg-[#0B0E14] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-300">
                   Discovery Theme Query (Public Playlist DNA)

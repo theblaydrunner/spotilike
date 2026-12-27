@@ -12,8 +12,11 @@ import {
   upsertPlaylistHistory,
   type ManagedPlaylistRecord,
 } from '../db.js';
-import { runPublicPlaylistDnaScan } from '../playlistDna.js';
+import { getEnrichmentSettings } from '../enrichment/pipeline.js';
+import { isLikelyUnofficialOrCover, runPublicPlaylistDnaScan } from '../playlistDna.js';
+import { suggestTracksWithAi } from '../suggestions/aiCurator.js';
 import { resolveTrackToSpotify } from '../suggestions/resolver.js';
+import { canonicalTrackFingerprint } from './filters.js';
 import {
   addTracksToSpotifyPlaylist,
   createSpotifyPlaylist,
@@ -192,7 +195,12 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
       if (allTracks.length - lastCount >= threshold) {
         try {
           const infuseCount = Math.min(30, Math.max(3, Number(filters.autoInfuseCount || 10)));
-          await infuseManagedPlaylist(record.id, infuseCount, filters.autoInfuseQuery);
+          await infuseManagedPlaylist(
+            record.id,
+            infuseCount,
+            filters.autoInfuseQuery,
+            filters.autoInfuseSource
+          );
         } catch (infuseErr) {
           console.error(`[playlists] auto-infuse skipped for "${record.name}":`, infuseErr);
         }
@@ -221,11 +229,13 @@ export async function syncManagedPlaylist(id: string): Promise<PlaylistSyncSumma
 export async function infuseManagedPlaylist(
   id: string,
   count = 10,
-  customQuery?: string
+  customQuery?: string,
+  sourceOverride?: 'both' | 'ai' | 'dna'
 ): Promise<{
   infusedCount: number;
   infusedTracks: Array<{ title: string; artist: string }>;
   libraryCountAtInfuse: number;
+  sourceUsed: string;
 }> {
   if (!getSpotifyAuth()) {
     throw new Error('Spotify is not connected.');
@@ -247,20 +257,79 @@ export async function infuseManagedPlaylist(
   }
 
   const allTracks = getAllTracks();
+  const rule = JSON.parse(record.rule_json) as PlaylistRule;
   const filters = JSON.parse(record.filters_json || '{}') as PlaylistCurationFilters;
   const query = (customQuery || filters.autoInfuseQuery || record.name).trim();
+  const enrichSettings = getEnrichmentSettings();
+  const hasAi = enrichSettings.ai.provider !== 'none';
+  const mode: 'both' | 'ai' | 'dna' =
+    sourceOverride || filters.autoInfuseSource || (hasAi ? 'both' : 'dna');
 
-  const report = await runPublicPlaylistDnaScan(query, allTracks, {
-    sources: { deezer: true, listenbrainz: true, spotify: false },
-    depth: 'quick',
-    hideUnofficialCovers: true,
-  });
+  if (mode === 'ai' && !hasAi) {
+    throw new Error('Configure an AI provider in Settings → Enrichment & AI first.');
+  }
+
+  const ownedFps = new Set(allTracks.map((t) => canonicalTrackFingerprint(t)));
+  const ownedTitles = new Set(
+    allTracks
+      .map((t) => canonicalTrackFingerprint(t).split('::')[0] || '')
+      .filter((t) => t.length >= 5)
+  );
+
+  const aiCandidates: Array<{ title: string; artist: string }> = [];
+  const dnaCandidates: Array<{ title: string; artist: string }> = [];
+
+  if ((mode === 'ai' || mode === 'both') && hasAi) {
+    const matched = evaluatePlaylistWithCuration(rule, allTracks, { filters }).tracks;
+    const seeds = (matched.length > 0 ? matched : allTracks).slice(0, 25);
+    const aiNeeded = mode === 'ai' ? count + 8 : Math.ceil(count / 2) + 5;
+    try {
+      const aiHits = await suggestTracksWithAi(enrichSettings.ai, seeds, aiNeeded, 50);
+      for (const h of aiHits) {
+        const fp = canonicalTrackFingerprint({ name: h.title, primary_artist: h.artist });
+        const titleKey = fp.split('::')[0] || '';
+        if (ownedFps.has(fp) || (titleKey.length >= 5 && ownedTitles.has(titleKey))) continue;
+        if (isLikelyUnofficialOrCover({ title: h.title, artist: h.artist, album: '' })) continue;
+        aiCandidates.push({ title: h.title, artist: h.artist });
+      }
+    } catch (err) {
+      if (mode === 'ai') throw err;
+      // In 'both' mode, gracefully fall back to DNA if AI fails
+    }
+  }
+
+  if (mode === 'dna' || mode === 'both') {
+    const report = await runPublicPlaylistDnaScan(query, allTracks, {
+      sources: { deezer: true, listenbrainz: true, spotify: false },
+      depth: 'quick',
+      hideUnofficialCovers: true,
+    });
+    for (const d of report.newDiscoveries) {
+      dnaCandidates.push({ title: d.title, artist: d.artist });
+    }
+  }
+
+  // Merge candidates (interleave AI + DNA in 'both' mode)
+  const mergedCandidates: Array<{ title: string; artist: string }> = [];
+  const seenCand = new Set<string>();
+  const pushCand = (c?: { title: string; artist: string }) => {
+    if (!c) return;
+    const fp = canonicalTrackFingerprint({ name: c.title, primary_artist: c.artist });
+    if (seenCand.has(fp)) return;
+    seenCand.add(fp);
+    mergedCandidates.push(c);
+  };
+  const maxLen = Math.max(aiCandidates.length, dnaCandidates.length);
+  for (let i = 0; i < maxLen; i++) {
+    pushCand(aiCandidates[i]);
+    pushCand(dnaCandidates[i]);
+  }
 
   const existingRemoteIds = await fetchPlaylistTrackIds(targetSpotifyId);
   const toAddUris: string[] = [];
   const infusedTracks: Array<{ title: string; artist: string }> = [];
 
-  for (const cand of report.newDiscoveries) {
+  for (const cand of mergedCandidates) {
     if (toAddUris.length >= count) break;
     try {
       const hit = await resolveTrackToSpotify(cand.title, cand.artist, {
@@ -292,6 +361,7 @@ export async function infuseManagedPlaylist(
     infusedCount: toAddUris.length,
     infusedTracks,
     libraryCountAtInfuse: allTracks.length,
+    sourceUsed: mode,
   };
 }
 

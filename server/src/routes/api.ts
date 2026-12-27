@@ -841,8 +841,16 @@ apiRouter.post('/playlists/:id/sync', async (req, res) => {
 apiRouter.post('/playlists/:id/infuse', async (req, res) => {
   const count = Math.min(30, Math.max(3, Number(req.body?.count || 10)));
   const customQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : undefined;
+  const source =
+    req.body?.source === 'ai'
+      ? 'ai'
+      : req.body?.source === 'dna'
+      ? 'dna'
+      : req.body?.source === 'both'
+      ? 'both'
+      : undefined;
   try {
-    const result = await infuseManagedPlaylist(req.params.id, count, customQuery);
+    const result = await infuseManagedPlaylist(req.params.id, count, customQuery, source);
     const updated = getManagedPlaylistById(req.params.id)!;
     res.json({ ok: true, ...result, playlist: formatManagedPlaylist(updated, getAllTracks()) });
   } catch (err) {

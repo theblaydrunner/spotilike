@@ -65,6 +65,7 @@ export interface PlaylistCurationFilters {
   autoInfuseMinNewLikes?: number;
   autoInfuseLastLibraryCount?: number;
   autoInfuseQuery?: string;
+  autoInfuseSource?: 'both' | 'ai' | 'dna';
 }
 
 export interface PlaylistRule {
@@ -795,15 +796,21 @@ export const api = {
       `/api/playlists/${encodeURIComponent(id)}/sync`,
       { method: 'POST' }
     ),
-  infusePlaylist: (id: string, count = 10, query?: string) =>
+  infusePlaylist: (
+    id: string,
+    count = 10,
+    query?: string,
+    source?: 'both' | 'ai' | 'dna'
+  ) =>
     request<{
       ok: boolean;
       infusedCount: number;
       infusedTracks: Array<{ title: string; artist: string }>;
+      sourceUsed?: string;
       playlist: ManagedPlaylist;
     }>(`/api/playlists/${encodeURIComponent(id)}/infuse`, {
       method: 'POST',
-      body: JSON.stringify({ count, query }),
+      body: JSON.stringify({ count, query, source }),
     }),
   syncAllPlaylists: () =>
     request<{ ok: boolean; synced: number; failed: number }>('/api/playlists/sync-all', {
