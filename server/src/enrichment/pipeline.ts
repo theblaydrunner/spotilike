@@ -61,6 +61,10 @@ export function requestStopEnrichment(): void {
 export function getEnrichmentSettings(): EnrichmentSettings {
   const all = getAllSettings();
   const provider = (all.ai_provider || 'none') as AiProviderType;
+  let model = (all.ai_model || getDefaultModelForProvider(provider)).trim();
+  if (provider === 'gemini' && (model === 'gemini-2.5-flash' || model === 'gemini-2.0-flash')) {
+    model = 'gemini-3.5-flash-lite';
+  }
   return {
     autoRun: all.enrichment_auto_run !== 'false',
     musicbrainzEnabled: all.musicbrainz_enabled !== 'false',
@@ -69,7 +73,7 @@ export function getEnrichmentSettings(): EnrichmentSettings {
     ai: {
       provider,
       apiKey: (all.ai_api_key || '').trim(),
-      model: (all.ai_model || getDefaultModelForProvider(provider)).trim(),
+      model,
       baseUrl: (all.ai_base_url || '').trim(),
     },
   };

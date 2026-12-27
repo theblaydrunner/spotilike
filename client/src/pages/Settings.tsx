@@ -30,7 +30,7 @@ interface SettingsProps {
 
 const DEFAULT_MODELS: Record<AiProviderType, string> = {
   none: '',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash-lite',
   claude: 'claude-haiku-4-5-20251001',
   openai: 'gpt-4o-mini',
   openai_compatible: 'llama3.2',

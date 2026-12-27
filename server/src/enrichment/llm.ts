@@ -29,7 +29,7 @@ export interface AiTrackTagOutput {
 export function getDefaultModelForProvider(provider: AiProviderType): string {
   switch (provider) {
     case 'gemini':
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash-lite';
     case 'claude':
       return 'claude-haiku-4-5-20251001';
     case 'openai':
