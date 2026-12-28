@@ -102,13 +102,17 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     maxTracks: number; // 0 = unlimited
     maxPerArtist: number; // 0 = no cap
     minPopularity: number; // 0 = all cuts
-    alsoInfuseCount: number; // 0 = don't infuse, else 5/10/15
+    alsoInfuseCount: number; // 0 = don't sprinkle, else 5/10/15 (when library >= target)
+    autoFillSource: 'both' | 'ai' | 'dna' | 'none'; // how to fill gap when target > library
     availableMatches: number;
   } | null>(null);
   const [creatingDraft, setCreatingDraft] = useState(false);
 
   const openCreateModalForPreset = (preset: PlaylistPreset) => {
     const defaultCap = preset.filters?.maxTracks ?? (preset.matchCount > 60 ? 50 : 0);
+    const aiReady = Boolean(
+      status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
+    );
     setCreateDraft({
       name: preset.name,
       description: preset.description,
@@ -122,11 +126,15 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       maxPerArtist: preset.filters?.maxTracksPerArtist ?? 3,
       minPopularity: preset.filters?.minPopularity ?? 0,
       alsoInfuseCount: 0,
+      autoFillSource: aiReady ? 'both' : 'dna',
       availableMatches: preset.matchCount,
     });
   };
 
   const openCreateModalForAiConcept = (concept: AiPlaylistConcept) => {
+    const aiReady = Boolean(
+      status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
+    );
     setCreateDraft({
       name: concept.name,
       description: concept.description,
@@ -138,6 +146,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       maxPerArtist: 3,
       minPopularity: 0,
       alsoInfuseCount: 0,
+      autoFillSource: aiReady ? 'both' : 'dna',
       availableMatches: concept.localMatchCount,
     });
   };
@@ -167,11 +176,20 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         syncNow: Boolean(status?.spotifyConnected),
       });
 
-      const autoFillDelta =
-        createDraft.maxTracks > 0 && createDraft.maxTracks > createDraft.availableMatches
-          ? Math.min(30, createDraft.maxTracks - createDraft.availableMatches)
-          : 0;
-      const totalInfuse = Math.min(30, createDraft.alsoInfuseCount + autoFillDelta);
+      const hasGap =
+        createDraft.maxTracks > 0 && createDraft.maxTracks > createDraft.availableMatches;
+      const totalInfuse = hasGap
+        ? createDraft.autoFillSource === 'none'
+          ? 0
+          : Math.min(30, createDraft.maxTracks - createDraft.availableMatches)
+        : createDraft.alsoInfuseCount;
+      const sourceToUse: 'both' | 'ai' | 'dna' = hasGap
+        ? createDraft.autoFillSource === 'none'
+          ? 'dna'
+          : createDraft.autoFillSource
+        : hasAi
+        ? 'both'
+        : 'dna';
 
       if (totalInfuse > 0 && status?.spotifyConnected) {
         try {
@@ -179,7 +197,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             created.playlist.id,
             totalInfuse,
             createDraft.name.trim(),
-            hasAi ? 'both' : 'dna'
+            sourceToUse
           );
         } catch {
           // non-fatal if infuse fails after creation
@@ -1289,14 +1307,37 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 </div>
                 {createDraft.maxTracks > 0 &&
                   createDraft.maxTracks > createDraft.availableMatches && (
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
-                      Your library has <strong>{createDraft.availableMatches}</strong> matches —
-                      Spotilike will automatically infuse{' '}
-                      <strong>
-                        +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)} fresh{' '}
-                        {hasAi ? 'AI + DNA' : 'DNA'} tracks
-                      </strong>{' '}
-                      to fill out the playlist!
+                    <div
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                        createDraft.autoFillSource === 'none'
+                          ? 'border-slate-700 bg-slate-800/60 text-slate-300'
+                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      }`}
+                    >
+                      {createDraft.autoFillSource === 'none' ? (
+                        <>
+                          Your library has <strong>{createDraft.availableMatches}</strong> matches —
+                          playlist will stay <strong>Liked Songs only</strong>.
+                        </>
+                      ) : (
+                        <>
+                          Your library has <strong>{createDraft.availableMatches}</strong> matches —
+                          Spotilike will fill the{' '}
+                          <strong>
+                            +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)}{' '}
+                            track gap
+                          </strong>{' '}
+                          with{' '}
+                          <strong>
+                            {createDraft.autoFillSource === 'both'
+                              ? 'AI + Public DNA'
+                              : createDraft.autoFillSource === 'ai'
+                              ? 'AI Curator'
+                              : 'Public Playlist DNA'}
+                          </strong>
+                          .
+                        </>
+                      )}
                     </div>
                   )}
               </div>
@@ -1351,23 +1392,50 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300">
-                  Optional Instant Discovery Infuse
-                </label>
-                <select
-                  value={createDraft.alsoInfuseCount}
-                  onChange={(e) =>
-                    setCreateDraft({ ...createDraft, alsoInfuseCount: Number(e.target.value) })
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
-                >
-                  <option value={0}>My Liked Songs Only</option>
-                  <option value={5}>+5 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                  <option value={10}>+10 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                  <option value={15}>+15 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                </select>
-              </div>
+              {createDraft.maxTracks > 0 &&
+              createDraft.maxTracks > createDraft.availableMatches ? (
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">
+                    Fill the +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)}{' '}
+                    Track Gap With
+                  </label>
+                  <select
+                    value={createDraft.autoFillSource}
+                    onChange={(e) =>
+                      setCreateDraft({
+                        ...createDraft,
+                        autoFillSource: e.target.value as 'both' | 'ai' | 'dna' | 'none',
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
+                  >
+                    {hasAi && <option value="both">AI + Public DNA (Best)</option>}
+                    {hasAi && <option value="ai">AI Curator Only</option>}
+                    <option value="dna">Public Playlist DNA Only</option>
+                    <option value="none">
+                      Don&apos;t Auto-Fill (Keep {createDraft.availableMatches} Liked Songs Only)
+                    </option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">
+                    Sprinkle Extra New Songs (Optional)
+                  </label>
+                  <select
+                    value={createDraft.alsoInfuseCount}
+                    onChange={(e) =>
+                      setCreateDraft({ ...createDraft, alsoInfuseCount: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
+                  >
+                    <option value={0}>None (My Liked Songs Only)</option>
+                    <option value={5}>+5 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                    <option value={10}>+10 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                    <option value={15}>+15 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
+                  </select>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
