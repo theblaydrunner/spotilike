@@ -1,94 +1,98 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Spotilike Banner" width="100%" />
-</p>
-
-<p align="center">
-  <img src="docs/assets/logo.svg" alt="Spotilike Logo" width="76" />
+  <img src="docs/assets/logo.svg" width="92" alt="Spotilike logo" />
 </p>
 
 <h1 align="center">Spotilike</h1>
 
 <p align="center">
-  <strong>Self-hosted, live-syncing Spotify Liked Songs Manager, MIR Sonic Science Studio &amp; Discovery Engine</strong><br />
-  Unlimited smart playlists • Magnetic-Sand Sonic Octagon • Russell's 2D Mood Radar • Harmonic DJ Flow &amp; MMR Diversity • Spotify-Style Playlist Inspector • Rapid-Fire Triage Deck • Zero subscription fees
+  <b>Your Spotify Liked Songs, engineered into living playlists.</b><br />
+  Self-hosted, live-syncing, MIR-powered curation studio — one small Docker container.
 </p>
 
 <p align="center">
-  <a href="https://github.com/theblaydrunner/spotilike/releases/latest"><img src="https://img.shields.io/github/v/release/theblaydrunner/spotilike?style=flat-square&color=10b981" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Docker-Single%20Container-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Single Container" />
-  <img src="https://img.shields.io/badge/Node-24%20LTS%20%2B%20SQLite-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node 24 + SQLite" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-slate?style=flat-square" alt="MIT License" /></a>
+  <a href="#quick-start"><b>Quick Start</b></a> ·
+  <a href="docs/SETUP_GUIDE.md">Setup Guide</a> ·
+  <a href="docs/ENRICHMENT_GUIDE.md">Sonic DNA &amp; AI</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
-
----
-
-## Live Screenshots (`v2.5.2`)
-
-### Magnetic-Sand Sonic Octagon — Visual Playlist & Discovery Creator
-Drag the glowing puck anywhere inside the 8-zone scientific octagon (*Adrenaline, Euphoric, Feel-Good, Warm & Cozy, Ambient, Melancholic, Midnight, Dark Force*) to blend Valence, Arousal, and BPM continuously — available in **Playlists** (your Liked Songs + optional infusion) and **Discover** (100% brand-new unowned songs).
 
 <p align="center">
-  <img src="docs/assets/screenshots/sonic-octagon.png" alt="Spotilike Magnetic Sand Sonic Octagon Creator" width="100%" />
+  <a href="https://github.com/theblaydrunner/spotilike/releases/latest"><img src="https://img.shields.io/github/v/release/theblaydrunner/spotilike?label=version&color=10b981&style=flat" alt="Latest release" /></a>
+  <a href="https://github.com/theblaydrunner/spotilike/stargazers"><img src="https://img.shields.io/github/stars/theblaydrunner/spotilike?style=flat&label=stars&color=10b981" alt="GitHub stars" /></a>
+  <img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-10b981?style=flat" alt="Docker amd64 and arm64" />
+  <img src="https://img.shields.io/badge/Node%2024-Built--in%20SQLite-10b981?style=flat" alt="Node 24 and SQLite" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat" alt="MIT License" /></a>
 </p>
 
-### Visual Studio (`/visual`) — 4 Interactive 60 FPS Experiences
-Switch between **Sonic Brain** (neural constellation & radar sweep), **2D Mood Radar** (Russell's Circumplex Valence × Arousal plane), **World Sound Map** (neon global artist atlas), and **3D Vinyl Crate & Color-Sorted Album Wall**.
+<p align="center">
+  <img src="docs/assets/demos/sonic-octagon.gif" alt="Spotilike Magnetic-Sand Sonic Octagon Visual Playlist Creator" width="100%" />
+</p>
 
-| Sonic Brain — 60 FPS Neural Constellation | Russell's 2D Mood Radar (Valence × Arousal) |
-| :---: | :---: |
-| ![Sonic Brain](docs/assets/screenshots/sonic-brain.png) | ![2D Mood Radar](docs/assets/screenshots/mood-radar.png) |
-
-| Global World Sound Atlas | 3D Vinyl Crate & Color-Sorted Mosaic Wall |
-| :---: | :---: |
-| ![World Sound Map](docs/assets/screenshots/world-sound-map.png) | ![3D Vinyl Crate](docs/assets/screenshots/vinyl-crate.png) |
-
-### Rapid-Fire Triage Deck, Dashboard & Themes
-| Rapid-Fire Swipe Triage Deck (`/triage`) | Dashboard & Rich AI Tags (`/`) |
-| :---: | :---: |
-| ![Rapid-Fire Triage Deck](docs/assets/screenshots/triage-deck.png) | ![Dashboard](docs/assets/screenshots/dashboard.png) |
-
-| Frosted Glass + Left Sidebar | Clean Light Mode + Left Sidebar |
-| :---: | :---: |
-| ![Frosted Glass Theme](docs/assets/screenshots/glass-sidebar.png) | ![Clean Light Theme](docs/assets/screenshots/light-mode.png) |
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>∞</h3>live-syncing playlists<br /><sub>Zero track caps · 10k auto-overflow</sub></td>
+    <td align="center" width="25%"><h3>5</h3>MIR science strategies<br /><sub>Harmonic DJ · MMR · ISO · Hybrid</sub></td>
+    <td align="center" width="25%"><h3>1</h3>single Docker container<br /><sub>Node 24 + built-in SQLite WAL</sub></td>
+    <td align="center" width="25%"><h3>$0</h3>subscription fees<br /><sub>Works 100% free — AI optional</sub></td>
+  </tr>
+</table>
 
 ---
 
-## Complete Feature Outlay
+## Why Spotilike
 
-### 1. MIR Sonic Science Engine (Works Free Without AI + Upgraded With AI)
-- **Continuous Sonic DNA (`Valence`, `Arousal`, `BPM`, `Camelot Key`):** Every track receives continuous Russell Circumplex `(Valence, Arousal)` coordinates, tempo (real studio-measured BPM from Deezer's free public API + instant offline baseline), and Camelot Wheel harmonic keys (`1A`–`12B`) — zero AI required.
-- **Selectable & Combinable Curation Strategies:** Pick per playlist inside **Create & Fine-Tune** or **Sonic Octagon**:
-  - **All-In-One Hybrid (Default):** Combines Tag/Vibe relevance + RecSys **MMR Diversity** + **DJ Harmonic & BPM Flow**.
-  - **DJ Harmonic & BPM Flow:** Nearest-neighbor pathfinding minimizing Camelot key clashes & jarring BPM jumps.
-  - **RecSys MMR Balanced Diversity:** Prevents artist/sound clustering while maximizing theme fit.
-  - **ISO Emotional Arc:** Smooth warmup → peak energy → graceful cooldown trajectory.
-  - **Strict Tag & Vibe Rank Only:** Classic best-fit ranking.
-- **Bespoke AI Deep Tagging (Optional & Token-Smart):** Connect Gemini (`gemini-3.5-flash-lite`), Claude, OpenAI, or Ollama/OpenRouter with a toggleable **Auto-Use AI Tags on New Likes** switch, **Manual One-Time AI Deep Tagging** (`Tag Next 50 / 200 / All`, 25 tracks/call), pre-run token estimates, and a real **Provider-Agnostic AI Usage Counter**.
-
-### 2. Managed Playlists Hub, Sonic Octagon & Spotify-Style Inspector (`/playlists` & `/builder`)
-- **160+ 1-Click Automated Presets:** **YOLO & Conceptual (14)** (`$$$`, `100 MPH`, `Heartbreak Hotel`, `Color Theory`, `Under 2:30 Bangers`, `The 6-Minute Epics`…), **Routines & Times**, **Places & Destinations**, **Activities & Scenarios**, **Vibes & Aesthetics**, **Living & Flow** (*Spotilike Now 4x/day*, *Exile & Return*, *Unplayed Vault*), plus core **Mood / Genre / Decade / Nationality / Liked-At / Latest-N / Partitions** — with **10,000-track auto-overflow**.
-- **Dynamic Create & Fine-Tune Modal:** Intuitive left-to-right **Target Size & Selectivity** slider (`15 Elite` → `All Matches`) with quick chips (`25 Elite`, `50 Sweet Spot`, `100 Wide`, `All`), **Max Per Artist**, **Mainstream Floor**, **Curation Strategy**, and smart gap-fill / infusion options.
-- **Spotify-Style Playlist Inspector:** Split-pane view listing all your created playlists on the left and live Spotify tracks on the right — clearly badged **`Master List`** vs **`New / Infused`**, with 30s previews, filters, sorting, and bulk **Add to Master List** (likes on Spotify, enriches, and updates all live playlists) or **Remove**.
-- **Crowd-Wisdom Playlist DNA & AI Prompt Studio:** Scan 20–36 live public playlists (Deezer, ListenBrainz, Spotify) or type any natural-language vibe prompt to build live playlists in 1 click, with **Growth-Triggered Auto-Infuse** and **Designer Cover Art Studio**.
-- **Visual `AND`/`OR` Rule Builder (`/builder`):** Combine genres, subgenres, moods, bespoke vibes, valence/arousal bounds, play counts, decades, and nationalities with live dry-run preview.
-
-### 3. Multi-Source Discovery, Rapid-Fire Triage & Radar (`/discover`, `/triage` & `/radar`)
-- **Multi-Source Discover (`/discover`):** Blend free zero-key **Deezer** (30s previews), **ListenBrainz**, optional **Last.fm**, and optional **AI** with **Consensus** scoring, tuning sliders, **Canonical Studio Album** resolution, and the **Sonic Octagon (All-New)** visual discovery generator.
-- **Rapid-Fire Triage Deck (`/triage`):** Keyboard-driven card deck (`Space` = 30s preview, `←` = Skip/Dismiss, `→` = Like/Pin, `↑` = Add to Target Playlist, `Z` = Undo) across **Discover Queue**, **Orphan Likes**, and **Unplayed Vault**.
-- **Radar, Archiver & Set-Math (`/radar`):** Auto-archive rotating Spotify playlists (Discover Weekly / Release Radar / Daylist), complete missing tracks from your favorite studio albums, and slice playlists with `A − B`, `A ∩ B`, and `A ∪ B` set math.
-
-### 4. Visual Studio, Analytics, Deduplicator & Track Healer (`/visual`, `/analytics`, `/library`)
-- **Visual Studio (`/visual`):** 4 interactive 60 FPS views — **Sonic Brain**, **2D Mood Radar**, **World Sound Map**, and **3D Vinyl Crate & Rainbow Color-Sorted Album Wall**.
-- **Analytics & Sonic DNA Profile (`/analytics`):** Listening hours, avg BPM/Valence/Arousal, Top Camelot Keys, Top Bespoke AI Vibes, Top Subgenres, 24/7 Personal Play-Count Tracker + Extended Streaming History JSON importer.
-- **Duplicate Edition Auditor (+ History & 1-Click Undo) & Track Healer:** Clean Deluxe/Remaster/Compilation clutter safely with **OG Liked** & **Play Count** awareness, undo any cleanup in 1 click, and heal greyed-out/unplayable tracks.
-- **Automatic Unliked-Song Sync:** Incremental and Full syncs automatically detect when you unlike songs on Spotify and prune them from your local library and live playlists.
-
-### 5. Self-Hosted Single-Container Architecture
-- **Node 24 LTS + built-in `node:sqlite` (WAL mode):** Single Docker container, zero external DB dependencies, 6 live-switching themes, 4 navigation layouts (with drag-to-resize sidebar), 4-step Setup Wizard (works on HTTPS or plain LAN HTTP), Full JSON Backups & Snapshots, and optional `scrypt` Passcode Lock.
+- **Goes far beyond flat genre tags.** Every track gets continuous **Russell Circumplex `(Valence, Arousal)`** coordinates, real studio-measured **Deezer BPM**, and **Camelot Wheel (`1A`–`12B`)** harmonic keys — powering **Harmonic DJ Flow**, **RecSys MMR Diversity**, and **ISO Emotional Arcs** out of the box with zero AI required.
+- **Visual curation that actually feels fun.** Drag a glowing puck through a magnetic-sand **Sonic Octagon**, explore your library as a 60 FPS **Sonic Brain**, plot songs on a **2D Mood Radar**, or flip through a **3D Vinyl Crate & Rainbow Album Wall**.
+- **Built for real Spotify libraries.** Automatically prunes songs you unlike on Spotify, cleans up Deluxe/Remaster duplicates with **1-click Undo**, heals greyed-out tracks, and lets you audit **New / Infused** songs vs your **Master List** in a Spotify-style **Playlist Inspector**.
+- **AI on your terms.** Plug in Gemini, Claude, OpenAI, or local Ollama for bespoke vibes (*Slow Burn*, *Late Night Drive*), **AI Prompt Studio**, and **AI Infusion** — with an independent **Auto-Use AI Tags** toggle, one-time batch tagging (25 songs/call), and a live token counter.
+- **Zero fluff to self-host.** One `docker-compose.yml`, an in-app 4-step Setup Wizard (works over HTTPS or plain LAN HTTP), 6 live themes, 4 navigation layouts, full JSON backups, and optional `scrypt` passcode lock.
 
 ---
 
-## Quick Start (Docker Compose)
+## Features in Motion
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/demos/sonic-brain.gif" alt="Sonic Brain 60 FPS Visualizer" width="100%" />
+      <p><b>Sonic Brain &amp; 2D Mood Radar</b><br />
+      Explore artists, genres, moods, and decades as a live 60 FPS neural constellation or Russell's Valence × Arousal plane — click any cluster to spawn a live Spotify playlist.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/demos/vinyl-crate.gif" alt="3D Vinyl Crate and Rainbow Color Mosaic Wall" width="100%" />
+      <p><b>3D Vinyl Crate &amp; Rainbow Album Wall</b><br />
+      Flip through physical record sleeves with spinning vinyl and 30s previews, or sort your entire album collection into a live HSL color spectrum mosaic.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/triage-deck.png" alt="Rapid-Fire Triage Deck" width="100%" />
+      <p><b>Rapid-Fire Swipe Triage Deck</b><br />
+      Curate 50+ tracks in 2 minutes using keyboard shortcuts (<code>Space</code> preview, <code>←</code> skip, <code>→</code> like/pin, <code>↑</code> add to playlist, <code>Z</code> undo) across Discover, Orphan Likes, and Unplayed Vault.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/mood-radar.png" alt="Russell 2D Mood Radar" width="100%" />
+      <p><b>Russell's 2D Mood Radar</b><br />
+      Drag a target ring anywhere on the continuous Valence × Arousal plane to isolate an exact emotional zone and spin up a live Hybrid-sequenced playlist in 1 click.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/glass-sidebar.png" alt="Frosted Glass Theme with Left Sidebar" width="100%" />
+      <p><b>6 Themes &amp; 4 Navigation Layouts</b><br />
+      Switch live between <i>Obsidian Emerald</i>, <i>Frosted Glass</i>, <i>Midnight Violet</i>, <i>OLED Black</i>, <i>Warm Vinyl</i>, and <i>Clean Light</i> with a drag-to-resize sidebar, icon rail, top bar, or zen mode.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/dashboard.png" alt="Dashboard with Rich AI Tags" width="100%" />
+      <p><b>Live Sync, Playlist Inspector &amp; Analytics</b><br />
+      Track 24/7 personal play counts, inspect <i>Master List</i> vs <i>New / Infused</i> tracks in a Spotify-style split view, and deduplicate Deluxe/Remaster editions with 1-click Undo.</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Quick Start
 
 Create a `docker-compose.yml` anywhere on your homelab or server:
 
@@ -107,13 +111,24 @@ services:
       - DATA_DIR=/app/data
 ```
 
-Start it up:
+Start the container:
 
 ```bash
 docker compose up -d
 ```
 
-Open **`http://<your-server-ip>:8788`** in your browser — the built-in **Setup Wizard** guides you through creating a free Spotify Developer App, connecting Spotify, and syncing your Liked Songs.
+Open **`http://<your-server-ip>:8788`** in your browser — the built-in **4-Step Setup Wizard** walks you through creating a free Spotify Developer App, connecting Spotify, and syncing your Liked Songs.
+
+---
+
+## Full Capabilities
+
+| Area | What's Included |
+| :--- | :--- |
+| **Playlists Hub & Inspector** | 160+ presets (*YOLO & Conceptual*, *Routines*, *Places*, *Scenarios*, *Vibes*, *Living & Flow*, *Mood/Genre/Decade/Nationality*), Dynamic Selectivity slider (`15 Elite` → `All`), Spotify-style **Playlist Inspector**, **Crowd-Wisdom Playlist DNA**, **AI Prompt Studio**, **Growth-Triggered Auto-Infuse**, **Designer Cover Art Studio**, and 10k auto-overflow. |
+| **MIR Science Engine** | Continuous **Valence / Arousal / BPM / Camelot Key** Sonic DNA, **Free Deep Sonic Scan** (Deezer BPM, 0 tokens), **All-In-One Hybrid**, **DJ Harmonic & BPM Flow**, **RecSys MMR Diversity**, **ISO Emotional Arc**, and **Magnetic-Sand Sonic Octagon** in both Playlists & Discover. |
+| **Discovery & Triage** | Multi-source **Discover** (Deezer 30s previews + ListenBrainz + Last.fm + AI Consensus), **Sonic Octagon (All-New)**, **Rapid-Fire Triage Deck**, **Album Completionist Radar**, **Rotating Playlist Auto-Archiver**, **Set-Math Lab** (`A − B`, `A ∩ B`, `A ∪ B`), and **Canonical Studio Album** resolution. |
+| **Library & Hygiene** | 24/7 **Personal Play-Count Tracker** + Extended Streaming History JSON importer, **Duplicate Edition Auditor** with **History & 1-Click Undo**, **Greyed-Out Track Healer**, **BPM / Energy / Valence** sorting, **Orphan Likes Inbox**, and automatic unliked-song pruning. |
 
 ---
 
@@ -121,11 +136,11 @@ Open **`http://<your-server-ip>:8788`** in your browser — the built-in **Setup
 
 - [Setup Guide](docs/SETUP_GUIDE.md) — Spotify Developer App setup & LAN HTTP / HTTPS OAuth
 - [Homelab Deployment](docs/HOMELAB_DEPLOY.md) — Docker Compose, persistent SQLite, reverse proxies & upgrades
-- [Enrichment & Sonic DNA Guide](docs/ENRICHMENT_GUIDE.md) — Free Deep Sonic Scan (Deezer BPM), MusicBrainz, iTunes, Last.fm & Optional AI Deep Tagger
+- [Enrichment & Sonic DNA Guide](docs/ENRICHMENT_GUIDE.md) — Free Deezer BPM, MusicBrainz, iTunes, Last.fm & Optional AI Deep Tagger
 - [Playlist Rules](docs/PLAYLIST_RULES.md) — All 160+ presets, 10k overflow & True Unlike Sync
 - [Rule Builder & Backups](docs/RULE_BUILDER_AND_BACKUPS.md) — Combination rules, curation filters & backup snapshots
-- [Suggestions & Triage Guide](docs/SUGGESTIONS_ENGINE.md) — Multi-source discovery, Sonic Octagon (All-New), Triage Deck & Canonical Studio Album resolution
-- [Roadmap](ROADMAP.md) & [Changelog](CHANGELOG.md)
+- [Suggestions & Triage Guide](docs/SUGGESTIONS_ENGINE.md) — Multi-source discovery, Sonic Octagon (All-New) & Triage Deck
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ---
 

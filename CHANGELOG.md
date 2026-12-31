@@ -3,6 +3,16 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.6.0] - 2026-12-31
+
+### Added
+- **Stylish Glowing Sidebar Icon Badges:** Upgraded every navigation item across Left Sidebar, Icon Rail, and Top Bar with cohesive tinted icon badges and refined iconography (including `Orbit` for Visual Studio).
+- **Reorganized Settings → Enrichment & AI (`v2.5.3`):** Split cleanly into 3 self-contained sections (**1. Free & Automatic Enrichment**, **2. AI / LLM Deep Tagging**, **3. Last.fm Community Tags**) with **Deezer Measured BPM (Auto)** toggle, **Force re-scan** parity for Free Deep Sonic Scan, and **`?` impact tooltips** (`Recommended`, `High Impact`, `Optional`, `Nice-to-Have`) across Settings.
+- **Arke-Inspired GitHub Overhaul & Live Demo GIFs:** Added animated GIF demos (`sonic-octagon.gif`, `sonic-brain.gif`, `vinyl-crate.gif`) and redesigned `README.md` with a clean hero, 4-column KPI strip, and 2×2 animated feature showcase.
+
+### Removed
+- Removed **World Sound Map** from Visual Studio (`Visual.tsx` now focuses cleanly on **Sonic Brain**, **2D Mood Radar**, and **3D Vinyl Crate & Rainbow Album Wall**).
+
 ## [2.5.2] - 2026-12-31
 
 ### Added
