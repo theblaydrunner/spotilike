@@ -703,6 +703,23 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
               {aiTagNotice}
             </div>
           )}
+
+          {/* How Free + AI Layer Together (Non-Destructive Guarantee) */}
+          <div className="rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2.5 text-[11px] text-slate-300 leading-relaxed">
+            <strong className="text-emerald-300">Safe to run both (never overwrites):</strong>{' '}
+            <strong>Free Enrichment</strong> provides authoritative{' '}
+            <span className="text-slate-100">Artist Nationality</span> (MusicBrainz),{' '}
+            <span className="text-slate-100">Primary Genres</span> (iTunes), and{' '}
+            <span className="text-slate-100">Real Studio BPM</span> (Deezer).{' '}
+            <strong>AI Deep Tagging</strong> layers on top — keeping your real Deezer BPM &amp;
+            nationality while adding{' '}
+            <span className="text-amber-200">
+              song-accurate moods, specific subgenres, bespoke vibes, and song-level Valence /
+              Arousal / Camelot Key
+            </span>
+            . Order doesn&apos;t matter: running Free after AI only upgrades BPM without touching
+            your AI tags.
+          </div>
         </div>
 
         {/* SECTION 1: FREE & AUTOMATIC ENRICHMENT (ZERO AI REQUIRED) */}
