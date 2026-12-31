@@ -13,9 +13,11 @@ import {
   type AiProviderType,
   type AiTrackTagOutput,
 } from './llm.js';
+import { lookupDeezerBpm } from './deezerBpm.js';
 import { lookupItunesGenre } from './itunes.js';
 import { lookupLastFmTags } from './lastfm.js';
 import { lookupArtistMusicBrainz } from './musicbrainz.js';
+import { getTrackSonicDna } from './sonicDna.js';
 import { inferMoodsFromGenresAndSubgenres, uniqueStrings } from './taxonomy.js';
 
 export interface EnrichmentSettings {
@@ -150,6 +152,20 @@ async function enrichTrackCollection(
         }
       }
 
+      // 1c. Free measured BPM from Deezer (zero-key, works with or without AI)
+      let measuredBpm: number | null = track.bpm ?? null;
+      if (!measuredBpm) {
+        try {
+          const dzBpm = await lookupDeezerBpm(track.primary_artist, track.name);
+          if (dzBpm) {
+            measuredBpm = dzBpm;
+            sources.push('deezer_bpm');
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+
       // 2. Last.fm (optional API key)
       if (settings.lastfmApiKey) {
         try {
@@ -176,20 +192,41 @@ async function enrichTrackCollection(
           nationality = aiTag.nationality;
         }
         sources.push(`ai:${settings.ai.provider}`);
+        if (aiTag.valence !== null && aiTag.valence !== undefined) {
+          sources.push('ai_dna');
+        }
       }
 
+      const finalGenres = uniqueStrings(genres, 6);
+      const finalSubgenres = uniqueStrings(subgenres, 8);
+      const finalMoods = uniqueStrings(moods, 4);
+      const finalVibes = uniqueStrings(vibes, 6);
+
+      // Compute baseline Sonic DNA so even non-AI tracks always have persisted valence/arousal/bpm/key
+      const baseline = getTrackSonicDna({
+        ...track,
+        genres_json: JSON.stringify(finalGenres),
+        subgenres_json: JSON.stringify(finalSubgenres),
+        moods_json: JSON.stringify(finalMoods),
+        vibes_json: JSON.stringify(finalVibes),
+        valence: null,
+        arousal: null,
+        bpm: null,
+        musical_key: null,
+      });
+
       updateTrackEnrichment(track.id, {
-        genres: uniqueStrings(genres, 6),
-        subgenres: uniqueStrings(subgenres, 8),
-        moods: uniqueStrings(moods, 4),
-        vibes: uniqueStrings(vibes, 6),
+        genres: finalGenres,
+        subgenres: finalSubgenres,
+        moods: finalMoods,
+        vibes: finalVibes,
         nationality,
-        sources: uniqueStrings(sources, 6),
+        sources: uniqueStrings(sources, 7),
         error: trackError,
-        valence: aiTag?.valence ?? null,
-        arousal: aiTag?.arousal ?? null,
-        bpm: aiTag?.bpm ?? null,
-        musicalKey: aiTag?.camelotKey ?? null,
+        valence: aiTag?.valence ?? baseline.valence,
+        arousal: aiTag?.arousal ?? baseline.arousal,
+        bpm: measuredBpm ?? aiTag?.bpm ?? baseline.bpm,
+        musicalKey: aiTag?.camelotKey ?? baseline.camelotKey,
       });
 
       progress.processed += 1;
@@ -266,7 +303,8 @@ export async function runAiDeepTagBatch(options?: {
     .filter((t) => {
       if (t.manual_override === 1) return false;
       const sources = JSON.parse(t.enrichment_sources_json || '[]') as string[];
-      return !sources.some((s) => s.startsWith('ai:'));
+      // Skip tracks that already have AI Sonic DNA (prevents re-tagging & saves tokens, while allowing pre-v2.4 tracks to upgrade once)
+      return !sources.includes('ai_dna');
     })
     .slice(0, limit);
 
@@ -313,7 +351,9 @@ export async function runAiDeepTagBatch(options?: {
           // AI moods replace generic genre-inferred moods for song-level accuracy
           const nextMoods = aiTag.moods.length > 0 ? aiTag.moods : existingMoods;
           const nextSources = existingSources.filter((s) => s !== 'mood_infer');
-          nextSources.push(`ai:${settings.ai.provider}`);
+          nextSources.push(`ai:${settings.ai.provider}`, 'ai_dna');
+          // Preserve real Deezer-measured BPM if already present
+          const hasDeezerBpm = existingSources.includes('deezer_bpm') && track.bpm;
 
           updateTrackEnrichment(track.id, {
             genres: uniqueStrings([...aiTag.genres, ...existingGenres], 6),
@@ -321,11 +361,11 @@ export async function runAiDeepTagBatch(options?: {
             moods: uniqueStrings(nextMoods, 4),
             vibes: uniqueStrings([...aiTag.vibes, ...existingVibes], 6),
             nationality: track.nationality || aiTag.nationality || null,
-            sources: uniqueStrings(nextSources, 6),
+            sources: uniqueStrings(nextSources, 7),
             error: null,
             valence: aiTag.valence ?? null,
             arousal: aiTag.arousal ?? null,
-            bpm: aiTag.bpm ?? null,
+            bpm: hasDeezerBpm ? track.bpm : (aiTag.bpm ?? null),
             musicalKey: aiTag.camelotKey ?? null,
           });
         }

@@ -5,14 +5,19 @@ import express from 'express';
 import cors from 'cors';
 import { APP_VERSION, config } from './config.js';
 import { getDb } from './db.js';
+import { backfillBaselineSonicDna } from './enrichment/sonicDna.js';
 import { apiRouter } from './routes/api.js';
 import { startSyncWorker } from './worker.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Initialize SQLite database
+// Initialize SQLite database & instant offline baseline Sonic DNA backfill (0 API calls)
 getDb();
+const backfilled = backfillBaselineSonicDna();
+if (backfilled > 0) {
+  console.log(`[sonic-dna] Backfilled baseline Valence/Arousal/BPM/Key for ${backfilled} tracks`);
+}
 
 const app = express();
 app.set('trust proxy', true);

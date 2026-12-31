@@ -228,7 +228,7 @@ function formatTrackRow(r: TrackRecord) {
     arousal: dna.arousal,
     bpm: dna.bpm,
     camelotKey: dna.camelotKey,
-    aiMeasured: r.valence !== null && r.valence !== undefined,
+    aiMeasured: (r.enrichment_sources_json || '').includes('ai_dna'),
     playCount: r.play_count || 0,
     lastPlayedAt: r.last_played_at || null,
   };
@@ -2017,7 +2017,7 @@ apiRouter.get('/visual/mood-radar', (_req, res) => {
       arousal: dna.arousal,
       bpm: dna.bpm,
       camelotKey: dna.camelotKey,
-      aiMeasured: t.valence !== null && t.valence !== undefined,
+      aiMeasured: (t.enrichment_sources_json || '').includes('ai_dna'),
       genres: JSON.parse(t.genres_json || '[]') as string[],
       moods: JSON.parse(t.moods_json || '[]') as string[],
       vibes: JSON.parse(t.vibes_json || '[]') as string[],

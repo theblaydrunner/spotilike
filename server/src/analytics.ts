@@ -119,7 +119,7 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     sumBpm += dna.bpm;
     sumValence += dna.valence;
     sumArousal += dna.arousal;
-    if (t.valence !== null && t.valence !== undefined) aiMeasuredCount += 1;
+    if ((t.enrichment_sources_json || '').includes('ai_dna')) aiMeasuredCount += 1;
     camelotKeys.set(dna.camelotKey, (camelotKeys.get(dna.camelotKey) || 0) + 1);
 
     if (t.decade) decades.set(t.decade, (decades.get(t.decade) || 0) + 1);

@@ -1,4 +1,4 @@
-import type { TrackRecord } from '../db.js';
+import { getDb, type TrackRecord } from '../db.js';
 
 export interface SonicDnaVector {
   valence: number; // -1.0 (dark/sad/angry) to +1.0 (happy/warm/euphoric)
@@ -335,4 +335,34 @@ export function sequenceIsoArc(tracks: TrackRecord[]): TrackRecord[] {
   });
   coolDown.reverse();
   return [...rampUp, ...coolDown];
+}
+
+/**
+ * Instant offline baseline backfill (0 API calls, 0 AI tokens):
+ * Populates valence, arousal, bpm, and musical_key in SQLite for any track where they are NULL
+ * so SQLite sorting (BPM / Energy / Valence) works across 100% of the library even with AI disabled.
+ */
+export function backfillBaselineSonicDna(db = getDb()): number {
+  const rows = db
+    .prepare(
+      `SELECT * FROM tracks WHERE valence IS NULL OR arousal IS NULL OR bpm IS NULL OR musical_key IS NULL`
+    )
+    .all() as unknown as TrackRecord[];
+
+  if (rows.length === 0) return 0;
+
+  const stmt = db.prepare(
+    `UPDATE tracks
+     SET valence = COALESCE(valence, ?),
+         arousal = COALESCE(arousal, ?),
+         bpm = COALESCE(bpm, ?),
+         musical_key = COALESCE(musical_key, ?)
+     WHERE id = ?`
+  );
+
+  for (const r of rows) {
+    const dna = getTrackSonicDna(r);
+    stmt.run(dna.valence, dna.arousal, dna.bpm, dna.camelotKey, r.id);
+  }
+  return rows.length;
 }
