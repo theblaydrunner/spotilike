@@ -1927,3 +1927,48 @@ apiRouter.post('/library/:id/enrich', async (req, res) => {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Enrichment failed.' });
   }
 });
+
+// --- Rapid-Fire Triage 30s Preview Resolver (Deezer public search with in-memory cache) ---
+const triagePreviewCache = new Map<string, string | null>();
+
+apiRouter.get('/triage/preview', async (req, res) => {
+  const artist = String(req.query.artist || '').trim();
+  const title = String(req.query.title || '').trim();
+  if (!artist && !title) {
+    res.json({ previewUrl: null });
+    return;
+  }
+
+  const key = `${artist.toLowerCase()}::${title.toLowerCase()}`;
+  if (triagePreviewCache.has(key)) {
+    res.json({ previewUrl: triagePreviewCache.get(key) || null });
+    return;
+  }
+
+  try {
+    const cleanTitle = title.replace(/\s*[-–]\s*(remaster|live|deluxe|radio edit).*$/i, '').trim();
+    const q = encodeURIComponent(`artist:"${artist}" track:"${cleanTitle}"`);
+    const r = await fetch(`https://api.deezer.com/search?q=${q}&limit=3`);
+    if (!r.ok) {
+      res.json({ previewUrl: null });
+      return;
+    }
+    const data = (await r.json()) as { data?: Array<{ preview?: string }> };
+    let previewUrl = data.data?.find((d) => d.preview)?.preview || null;
+
+    if (!previewUrl) {
+      const q2 = encodeURIComponent(`${artist} ${cleanTitle}`);
+      const r2 = await fetch(`https://api.deezer.com/search?q=${q2}&limit=3`);
+      if (r2.ok) {
+        const d2 = (await r2.json()) as { data?: Array<{ preview?: string }> };
+        previewUrl = d2.data?.find((d) => d.preview)?.preview || null;
+      }
+    }
+
+    if (triagePreviewCache.size > 500) triagePreviewCache.clear();
+    triagePreviewCache.set(key, previewUrl);
+    res.json({ previewUrl });
+  } catch {
+    res.json({ previewUrl: null });
+  }
+});

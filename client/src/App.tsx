@@ -12,6 +12,7 @@ import { Radar } from './pages/Radar';
 import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
 import { Suggestions } from './pages/Suggestions';
+import { Triage } from './pages/Triage';
 import { api, type AppStatus } from './lib/api';
 import { ThemeProvider } from './lib/theme';
 
@@ -158,6 +159,7 @@ export function App() {
             path="/discover"
             element={<Suggestions status={status} refreshStatus={refreshStatus} />}
           />
+          <Route path="/triage" element={<Triage status={status} />} />
           <Route path="/radar" element={<Radar status={status} />} />
           <Route path="/brain" element={<Brain />} />
           <Route path="/library" element={<Library />} />

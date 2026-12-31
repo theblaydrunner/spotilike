@@ -6,6 +6,7 @@ import {
   Compass,
   Disc3,
   EyeOff,
+  Flame,
   LayoutDashboard,
   Library,
   ListMusic,
@@ -111,6 +112,14 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       icon: Compass,
       end: false,
       iconClass: 'text-amber-400',
+    },
+    {
+      to: '/triage',
+      label: 'Triage',
+      tip: 'Rapid-fire keyboard swipe deck for Discover queue, Orphan Likes, and Unplayed Vault',
+      icon: Flame,
+      end: false,
+      iconClass: 'text-rose-400',
     },
     {
       to: '/radar',

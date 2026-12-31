@@ -495,6 +495,10 @@ export const api = {
         resetAt: string | null;
       };
     }>('/api/enrichment/ai-usage/reset', { method: 'POST' }),
+  getTriagePreview: (artist: string, title: string) =>
+    request<{ previewUrl: string | null }>(
+      `/api/triage/preview?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
+    ),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',
