@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Ban,
@@ -10,7 +9,6 @@ import {
   Music,
   Pause,
   Play,
-  Plus,
   Send,
   Sparkles,
   UserX,
@@ -18,20 +16,19 @@ import {
 } from 'lucide-react';
 import {
   api,
-  type AiPlaylistConcept,
   type AppStatus,
   type ManagedPlaylist,
   type StagedSuggestion,
 } from '../lib/api';
+import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
 
 interface SuggestionsProps {
   status: AppStatus | null;
   refreshStatus: () => Promise<void>;
 }
 
-export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState<'tracks' | 'ai-concepts'>('tracks');
+export function Suggestions({ status }: SuggestionsProps) {
+  const [tab, setTab] = useState<'tracks' | 'octagon'>('tracks');
 
   // Target & tuning state
   const [managedPlaylists, setManagedPlaylists] = useState<ManagedPlaylist[]>([]);
@@ -72,11 +69,6 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
   // Inline 30s audio preview player
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
-
-  // AI Playlist Concepts state
-  const [concepts, setConcepts] = useState<AiPlaylistConcept[]>([]);
-  const [loadingConcepts, setLoadingConcepts] = useState(false);
-  const [creatingConcept, setCreatingConcept] = useState<string | null>(null);
 
   useEffect(() => {
     api.getPlaylists().then((res) => setManagedPlaylists(res.managed)).catch(() => {});
@@ -255,40 +247,6 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
     }
   };
 
-  const handleGenerateAiConcepts = async () => {
-    setError(null);
-    setLoadingConcepts(true);
-    try {
-      const res = await api.generateAiConcepts(6);
-      setConcepts(res.concepts);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate AI playlist ideas');
-    } finally {
-      setLoadingConcepts(false);
-    }
-  };
-
-  const handleCreateConcept = async (concept: AiPlaylistConcept) => {
-    setCreatingConcept(concept.name);
-    setError(null);
-    try {
-      await api.createPlaylist({
-        name: concept.name,
-        description: concept.description,
-        rule: { category: 'combination', groups: concept.groups },
-        filters: { dedupAlternateVersions: true, sortMode: 'interleave_artists' },
-        refreshCadence: 'live',
-        syncNow: Boolean(status?.spotifyConnected),
-      });
-      await refreshStatus();
-      navigate('/playlists');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create playlist');
-    } finally {
-      setCreatingConcept(null);
-    }
-  };
-
   const hasAi = Boolean(
     status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
   );
@@ -320,15 +278,15 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
           </button>
           <button
             type="button"
-            onClick={() => setTab('ai-concepts')}
+            onClick={() => setTab('octagon')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-              tab === 'ai-concepts'
-                ? 'bg-amber-400 text-slate-950 font-semibold'
+              tab === 'octagon'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            AI Suggested Playlists
+            Sonic Octagon (All-New)
           </button>
         </div>
       </div>
@@ -867,89 +825,20 @@ export function Suggestions({ status, refreshStatus }: SuggestionsProps) {
         </div>
       )}
 
-      {/* TAB 2: AI SUGGESTED PLAYLIST CONCEPTS */}
-      {tab === 'ai-concepts' && (
-        <div className="space-y-6">
-          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-500/20 bg-[#131822] p-6 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-                <Sparkles className="h-4 w-4 text-amber-400" />
-                AI-Curated Playlist Concepts from Your Library
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Your connected AI analyzes your Liked Songs and pitches unique playlist themes,
-                custom names, and ready-to-sync Spotilike rules.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              disabled={loadingConcepts || !hasAi}
-              onClick={handleGenerateAiConcepts}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-40 cursor-pointer"
-            >
-              <Sparkles className="h-4 w-4" />
-              {loadingConcepts
-                ? 'Brainstorming Ideas...'
-                : hasAi
-                ? 'Generate AI Playlist Ideas'
-                : 'Configure AI in Settings First'}
-            </button>
-          </div>
-
-          {concepts.length > 0 && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {concepts.map((c) => (
-                <div
-                  key={c.name}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-[#131822] p-5"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                          {c.vibe}
-                        </span>
-                        <h3 className="mt-2 text-base font-semibold text-white">{c.name}</h3>
-                      </div>
-                      <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                        {c.localMatchCount} liked matches
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs text-slate-400">{c.description}</p>
-
-                    {c.sampleNewTracks && c.sampleNewTracks.length > 0 && (
-                      <div className="mt-3 rounded-xl border border-slate-800/80 bg-[#0B0E14] p-3">
-                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
-                          Bonus Unowned Track Ideas
-                        </div>
-                        <ul className="mt-1.5 space-y-1 text-xs text-slate-300">
-                          {c.sampleNewTracks.slice(0, 3).map((st, idx) => (
-                            <li key={idx} className="truncate">
-                              • {st.title} <span className="text-slate-500">— {st.artist}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex justify-end border-t border-slate-800/80 pt-3">
-                    <button
-                      type="button"
-                      disabled={creatingConcept === c.name}
-                      onClick={() => handleCreateConcept(c)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {creatingConcept === c.name ? 'Creating...' : 'Create Live Playlist'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* TAB 2: SONIC OCTAGON VISUAL DISCOVERY CREATOR (100% NEW SONGS) */}
+      {tab === 'octagon' && (
+        <SonicOctagonCreator
+          mode="discover"
+          status={status}
+          onStagedToDiscover={() => {
+            setTargetPlaylistId('__draft__');
+            api
+              .getStagedSuggestions('__draft__')
+              .then((res) => setItems(res.items))
+              .catch(() => {});
+            setTab('tracks');
+          }}
+        />
       )}
     </div>
   );

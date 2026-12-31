@@ -199,6 +199,7 @@ apiRouter.put('/lock/passcode', (req, res) => {
 });
 
 function formatTrackRow(r: TrackRecord) {
+  const dna = getTrackSonicDna(r);
   return {
     id: r.id,
     uri: r.uri,
@@ -223,6 +224,11 @@ function formatTrackRow(r: TrackRecord) {
     enrichmentSources: JSON.parse(r.enrichment_sources_json || '[]') as string[],
     enrichmentError: r.enrichment_error,
     manualOverride: Boolean(r.manual_override),
+    valence: dna.valence,
+    arousal: dna.arousal,
+    bpm: dna.bpm,
+    camelotKey: dna.camelotKey,
+    aiMeasured: r.valence !== null && r.valence !== undefined,
     playCount: r.play_count || 0,
     lastPlayedAt: r.last_played_at || null,
   };
@@ -1789,10 +1795,10 @@ apiRouter.get('/library', (req, res) => {
 
   if (q) {
     whereClauses.push(
-      '(name LIKE ? OR primary_artist LIKE ? OR album_name LIKE ? OR genres_json LIKE ? OR moods_json LIKE ? OR vibes_json LIKE ?)'
+      '(name LIKE ? OR primary_artist LIKE ? OR album_name LIKE ? OR genres_json LIKE ? OR subgenres_json LIKE ? OR moods_json LIKE ? OR vibes_json LIKE ? OR musical_key LIKE ?)'
     );
     const like = `%${q}%`;
-    params.push(like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like, like);
   }
   if (decade) {
     whereClauses.push('decade = ?');
@@ -1831,6 +1837,12 @@ apiRouter.get('/library', (req, res) => {
     title_asc: 'name COLLATE NOCASE ASC',
     plays_desc: 'play_count DESC, added_at DESC',
     plays_asc: 'play_count ASC, added_at DESC',
+    bpm_desc: 'COALESCE(bpm, 0) DESC, added_at DESC',
+    bpm_asc: 'COALESCE(bpm, 999) ASC, added_at DESC',
+    arousal_desc: 'COALESCE(arousal, -1) DESC, added_at DESC',
+    arousal_asc: 'COALESCE(arousal, 2) ASC, added_at DESC',
+    valence_desc: 'COALESCE(valence, -2) DESC, added_at DESC',
+    valence_asc: 'COALESCE(valence, 2) ASC, added_at DESC',
   };
   const orderBy = orderByMap[sort] || orderByMap.added_desc;
 
@@ -2170,6 +2182,191 @@ apiRouter.post('/playlists/:id/tracks/remove', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Failed to remove tracks from playlist.',
+    });
+  }
+});
+
+// --- Sonic Octagon Pure-New Discovery Generator (v2.5.0) ---
+
+apiRouter.post('/suggestions/octagon-discover', async (req, res) => {
+  const label = String(req.body?.label || 'Sonic Zone').trim();
+  const valence = Number(req.body?.valence ?? 0);
+  const arousal = Number(req.body?.arousal ?? 0.5);
+  const targetBpm = Number(req.body?.targetBpm ?? 110);
+  const count = Math.min(60, Math.max(10, Number(req.body?.count || 30)));
+  const maxPerArtist = Math.min(6, Math.max(0, Number(req.body?.maxPerArtist ?? 2)));
+  const minPopularity = Math.min(80, Math.max(0, Number(req.body?.minPopularity ?? 35)));
+  const createPlaylist = Boolean(req.body?.createSpotifyPlaylist);
+  const playlistName = String(req.body?.playlistName || `${label} Discoveries`).trim();
+
+  try {
+    const allTracks = getAllTracks();
+    const ownedFps = new Set(allTracks.map((t) => canonicalTrackFingerprint(t)));
+    const ownedTitles = new Set(
+      allTracks.map((t) => canonicalTrackFingerprint(t).split('::')[0] || '').filter((x) => x.length >= 5)
+    );
+
+    // Pick the 25 closest library tracks to this exact (Valence, Arousal) zone as taste seeds
+    const seeds = [...allTracks]
+      .sort((a, b) => {
+        const da = getTrackSonicDna(a);
+        const db = getTrackSonicDna(b);
+        const distA = Math.hypot((da.valence - valence) / 2, da.arousal - arousal);
+        const distB = Math.hypot((db.valence - valence) / 2, db.arousal - arousal);
+        return distA - distB;
+      })
+      .slice(0, 25);
+
+    const enrichSettings = getEnrichmentSettings();
+    const candidates: Array<{ title: string; artist: string; reason: string; source: string; previewUrl: string | null; coverUrl: string | null; popularity: number; bpm: number | null }> = [];
+    const seen = new Set<string>();
+    const artistCounts = new Map<string, number>();
+
+    const pushCandidate = (c: {
+      title: string;
+      artist: string;
+      reason: string;
+      source: string;
+      previewUrl?: string | null;
+      coverUrl?: string | null;
+      popularity?: number;
+      bpm?: number | null;
+    }) => {
+      const fp = canonicalTrackFingerprint({ name: c.title, primary_artist: c.artist });
+      const titleKey = fp.split('::')[0] || '';
+      if (seen.has(fp) || ownedFps.has(fp) || (titleKey.length >= 5 && ownedTitles.has(titleKey))) return;
+      const artKey = normalizeArtistSimple(c.artist);
+      const artSeen = artistCounts.get(artKey) || 0;
+      if (maxPerArtist > 0 && artSeen >= maxPerArtist) return;
+      seen.add(fp);
+      artistCounts.set(artKey, artSeen + 1);
+      candidates.push({
+        title: c.title,
+        artist: c.artist,
+        reason: c.reason,
+        source: c.source,
+        previewUrl: c.previewUrl ?? null,
+        coverUrl: c.coverUrl ?? null,
+        popularity: c.popularity ?? 50,
+        bpm: c.bpm ?? targetBpm,
+      });
+    };
+
+    // 1. AI Curator (when configured)
+    if (enrichSettings.ai.provider !== 'none') {
+      try {
+        const { suggestTracksWithAi } = await import('../suggestions/aiCurator.js');
+        const aiHits = await suggestTracksWithAi(
+          enrichSettings.ai,
+          seeds,
+          Math.min(40, count + 10),
+          minPopularity,
+          {
+            name: label,
+            description: `Target Sonic DNA: Valence ${valence} (-1 dark to +1 bright), Arousal ${arousal} (0 calm to 1 intense), ~${targetBpm} BPM.`,
+          }
+        );
+        for (const h of aiHits) {
+          pushCandidate({
+            title: h.title,
+            artist: h.artist,
+            reason: h.reason || `${label} (~${targetBpm} BPM)`,
+            source: 'ai',
+          });
+        }
+      } catch {
+        // non-fatal, fall through to DNA
+      }
+    }
+
+    // 2. Public Playlist DNA fallback/blend
+    if (candidates.length < count) {
+      const report = await runPublicPlaylistDnaScan(label, allTracks, {
+        sources: { deezer: true, listenbrainz: true, spotify: false },
+        depth: 'quick',
+        hideUnofficialCovers: true,
+      });
+      for (const d of report.newDiscoveries) {
+        if (candidates.length >= count + 10) break;
+        pushCandidate({
+          title: d.title,
+          artist: d.artist,
+          reason: `Crowd DNA: ${label}`,
+          source: 'dna',
+          previewUrl: d.previewUrl,
+          coverUrl: d.coverUrl,
+          popularity: 60,
+          bpm: d.bpm,
+        });
+      }
+    }
+
+    const finalPicks = candidates.slice(0, count);
+
+    if (createPlaylist) {
+      if (!getSpotifyAuth()) {
+        res.status(400).json({ error: 'Spotify is not connected.' });
+        return;
+      }
+      const uris: string[] = [];
+      for (const pick of finalPicks) {
+        try {
+          const hit = await resolveTrackToSpotify(pick.title, pick.artist, {
+            preferCanonicalAlbum: true,
+          });
+          if (hit?.uri && !uris.includes(hit.uri)) uris.push(hit.uri);
+        } catch {
+          // skip unresolved
+        }
+      }
+      const title = formatSpotifyPlaylistTitle(
+        playlistName,
+        0,
+        getSetting('playlist_name_prefix') || ''
+      );
+      const created = await createSpotifyPlaylist(
+        title,
+        `All-new Sonic Octagon discoveries (${label}, ~${targetBpm} BPM) generated by Spotilike.`,
+        false
+      );
+      if (uris.length > 0) {
+        await addTracksToSpotifyPlaylist(created.id, uris);
+      }
+      res.json({
+        ok: true,
+        mode: 'playlist',
+        count: uris.length,
+        spotifyUrl: created.external_urls?.spotify || `https://open.spotify.com/playlist/${created.id}`,
+      });
+      return;
+    }
+
+    // Stage into Discover queue (__draft__)
+    const staged: StagedSuggestionRecord[] = finalPicks.map((p, idx) => ({
+      id: crypto.randomUUID(),
+      target_playlist_id: '__draft__',
+      title: p.title,
+      artist: p.artist,
+      album: '',
+      canonical_fp: canonicalTrackFingerprint({ name: p.title, primary_artist: p.artist }),
+      sources_json: JSON.stringify([p.source]),
+      score: Math.max(40, 100 - idx),
+      popularity: p.popularity,
+      bpm: p.bpm,
+      preview_url: p.previewUrl,
+      cover_url: p.coverUrl,
+      isrc: null,
+      reason: p.reason,
+      checked: 0,
+      spotify_uri: null,
+      spotify_album: null,
+      created_at: new Date().toISOString(),
+    }));
+    replaceStagedSuggestions('__draft__', staged);
+    res.json({ ok: true, mode: 'staged', count: staged.length });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Sonic Octagon discovery failed.',
     });
   }
 });

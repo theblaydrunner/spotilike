@@ -43,6 +43,7 @@ import {
 import { CoverDesignerModal } from '../components/CoverDesignerModal';
 import { PlaylistDnaPanel } from '../components/PlaylistDnaPanel';
 import { PlaylistInspector } from '../components/PlaylistInspector';
+import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
 
 interface PlaylistsProps {
   status: AppStatus | null;
@@ -92,7 +93,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [coverPlaylistId, setCoverPlaylistId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedPlaylist | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [hubView, setHubView] = useState<'hub' | 'inspector'>('hub');
+  const [hubView, setHubView] = useState<'hub' | 'octagon' | 'inspector'>('hub');
   const [inspectorPlaylistId, setInspectorPlaylistId] = useState<string | null>(null);
 
   // Create & Fine-Tune Playlist Modal state (with Track Count & Strictness slider)
@@ -553,6 +554,18 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             </button>
             <button
               type="button"
+              onClick={() => setHubView('octagon')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                hubView === 'octagon'
+                  ? 'bg-emerald-500 text-slate-950 font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Sonic Octagon
+            </button>
+            <button
+              type="button"
               onClick={() => setHubView('inspector')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 hubView === 'inspector'
@@ -592,7 +605,16 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         </div>
       )}
 
-      {hubView === 'inspector' ? (
+      {hubView === 'octagon' ? (
+        <SonicOctagonCreator
+          mode="library"
+          status={status}
+          onCreated={async () => {
+            await loadData();
+            await refreshStatus();
+          }}
+        />
+      ) : hubView === 'inspector' ? (
         <PlaylistInspector
           playlists={managed}
           initialPlaylistId={inspectorPlaylistId}

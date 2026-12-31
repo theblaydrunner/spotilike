@@ -384,6 +384,87 @@ export function Analytics() {
               />
             )}
 
+            {/* Sonic DNA Profile + Top Bespoke AI Vibes & Subgenres */}
+            {analytics.sonicProfile && (
+              <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Sparkles className="h-4 w-4 text-purple-400" />
+                  Sonic DNA Profile (MIR Science)
+                </h3>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-2.5">
+                    <div className="font-mono text-lg font-bold text-emerald-300">
+                      {analytics.sonicProfile.avgBpm}
+                    </div>
+                    <div className="text-[10px] uppercase text-slate-500">Avg BPM</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-2.5">
+                    <div className="font-mono text-lg font-bold text-sky-300">
+                      {analytics.sonicProfile.avgValence}
+                    </div>
+                    <div className="text-[10px] uppercase text-slate-500">Avg Valence</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-2.5">
+                    <div className="font-mono text-lg font-bold text-amber-300">
+                      {analytics.sonicProfile.avgArousal}
+                    </div>
+                    <div className="text-[10px] uppercase text-slate-500">Avg Arousal</div>
+                  </div>
+                </div>
+                {analytics.sonicProfile.topKeys.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Top Camelot Musical Keys
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {analytics.sonicProfile.topKeys.map((k) => (
+                        <span
+                          key={k.label}
+                          className="rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 font-mono text-[11px] text-purple-300"
+                        >
+                          {k.label} <span className="opacity-65">({k.count})</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {analytics.topVibes && analytics.topVibes.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Top Bespoke AI Vibes
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {analytics.topVibes.slice(0, 12).map((v) => (
+                        <span
+                          key={v.label}
+                          className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"
+                        >
+                          {v.label} <span className="opacity-65">({v.count})</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {analytics.topSubgenres && analytics.topSubgenres.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Top Subgenres
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {analytics.topSubgenres.slice(0, 10).map((sg) => (
+                        <span
+                          key={sg.label}
+                          className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] text-teal-300"
+                        >
+                          {sg.label} <span className="opacity-65">({sg.count})</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Sync Health Telemetry */}
             <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-3">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">

@@ -231,11 +231,20 @@ export interface LibraryAnalytics {
   extraDuplicateTracks: number;
   decades: Array<{ label: string; count: number }>;
   topGenres: Array<{ label: string; count: number }>;
+  topSubgenres?: Array<{ label: string; count: number }>;
   topMoods: Array<{ label: string; count: number }>;
+  topVibes?: Array<{ label: string; count: number }>;
   topNationalities: Array<{ label: string; count: number }>;
   topArtists: Array<{ label: string; count: number }>;
   topPlayedTracks: Array<{ label: string; count: number }>;
   monthlyVelocity: Array<{ month: string; count: number }>;
+  sonicProfile?: {
+    avgBpm: number;
+    avgValence: number;
+    avgArousal: number;
+    aiMeasuredCount: number;
+    topKeys: Array<{ label: string; count: number }>;
+  };
 }
 
 export interface DuplicateCluster {
@@ -413,6 +422,11 @@ export interface LibraryTrack {
   manualOverride: boolean;
   playCount: number;
   lastPlayedAt: string | null;
+  valence?: number;
+  arousal?: number;
+  bpm?: number;
+  camelotKey?: string;
+  aiMeasured?: boolean;
 }
 
 export interface WorldRegionStat {
@@ -616,6 +630,21 @@ export const api = {
     request<{ ok: boolean; removedCount: number }>(
       `/api/playlists/${encodeURIComponent(playlistId)}/tracks/remove`,
       { method: 'POST', body: JSON.stringify({ uris }) }
+    ),
+  runOctagonDiscover: (payload: {
+    label: string;
+    valence: number;
+    arousal: number;
+    targetBpm: number;
+    count: number;
+    maxPerArtist: number;
+    minPopularity: number;
+    createSpotifyPlaylist: boolean;
+    playlistName?: string;
+  }) =>
+    request<{ ok: boolean; mode: 'playlist' | 'staged'; count: number; spotifyUrl?: string }>(
+      '/api/suggestions/octagon-discover',
+      { method: 'POST', body: JSON.stringify(payload) }
     ),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {

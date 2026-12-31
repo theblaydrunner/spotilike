@@ -207,6 +207,12 @@ export function Library() {
             <option value="added_asc">Oldest Liked</option>
             <option value="plays_desc">Most Played</option>
             <option value="plays_asc">Least Played</option>
+            <option value="bpm_desc">BPM (Fastest)</option>
+            <option value="bpm_asc">BPM (Slowest)</option>
+            <option value="arousal_desc">Energy / Arousal (Highest)</option>
+            <option value="arousal_asc">Energy / Arousal (Calmest)</option>
+            <option value="valence_desc">Mood Valence (Brightest)</option>
+            <option value="valence_asc">Mood Valence (Darkest)</option>
             <option value="year_desc">Release Year (Newest)</option>
             <option value="year_asc">Release Year (Oldest)</option>
             <option value="title_asc">Title (A–Z)</option>
@@ -355,6 +361,16 @@ export function Library() {
                         {t.nationality && (
                           <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-xs text-slate-300">
                             {t.nationality}
+                          </span>
+                        )}
+                        {t.bpm && (
+                          <span
+                            title={`Valence: ${t.valence ?? '?'} · Arousal: ${t.arousal ?? '?'} · ${
+                              t.aiMeasured ? 'AI-Measured' : 'Estimated'
+                            }`}
+                            className="rounded-md border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 font-mono text-[10px] text-purple-300"
+                          >
+                            {Math.round(t.bpm)} BPM{t.camelotKey ? ` · ${t.camelotKey}` : ''}
                           </span>
                         )}
                       </div>

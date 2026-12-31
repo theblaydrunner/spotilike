@@ -1,4 +1,5 @@
 import type { TrackRecord } from './db.js';
+import { getTrackSonicDna } from './enrichment/sonicDna.js';
 import {
   canonicalTrackFingerprint,
   scoreTrackOfficialness,
@@ -93,7 +94,10 @@ export function findDuplicateEditionClusters(
 export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
   const decades = new Map<string, number>();
   const genres = new Map<string, number>();
+  const subgenres = new Map<string, number>();
   const moods = new Map<string, number>();
+  const vibes = new Map<string, number>();
+  const camelotKeys = new Map<string, number>();
   const nationalities = new Map<string, number>();
   const artists = new Map<string, number>();
   const monthlyVelocity = new Map<string, number>();
@@ -101,11 +105,22 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
   let totalDurationMs = 0;
   let enrichedCount = 0;
   let totalTrackedPlays = 0;
+  let sumBpm = 0;
+  let sumValence = 0;
+  let sumArousal = 0;
+  let aiMeasuredCount = 0;
 
   for (const t of allTracks) {
     totalDurationMs += t.duration_ms || 0;
     totalTrackedPlays += t.play_count || 0;
     if (t.enriched_at) enrichedCount += 1;
+
+    const dna = getTrackSonicDna(t);
+    sumBpm += dna.bpm;
+    sumValence += dna.valence;
+    sumArousal += dna.arousal;
+    if (t.valence !== null && t.valence !== undefined) aiMeasuredCount += 1;
+    camelotKeys.set(dna.camelotKey, (camelotKeys.get(dna.camelotKey) || 0) + 1);
 
     if (t.decade) decades.set(t.decade, (decades.get(t.decade) || 0) + 1);
     if (t.nationality) nationalities.set(t.nationality, (nationalities.get(t.nationality) || 0) + 1);
@@ -119,8 +134,14 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     for (const g of JSON.parse(t.genres_json || '[]') as string[]) {
       genres.set(g, (genres.get(g) || 0) + 1);
     }
+    for (const sg of JSON.parse(t.subgenres_json || '[]') as string[]) {
+      subgenres.set(sg, (subgenres.get(sg) || 0) + 1);
+    }
     for (const m of JSON.parse(t.moods_json || '[]') as string[]) {
       moods.set(m, (moods.get(m) || 0) + 1);
+    }
+    for (const v of JSON.parse(t.vibes_json || '[]') as string[]) {
+      vibes.set(v, (vibes.get(v) || 0) + 1);
     }
   }
 
@@ -162,10 +183,19 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     extraDuplicateTracks,
     decades: decadesSorted,
     topGenres: toSorted(genres, 15),
+    topSubgenres: toSorted(subgenres, 15),
     topMoods: toSorted(moods, 10),
+    topVibes: toSorted(vibes, 15),
     topNationalities: toSorted(nationalities, 15),
     topArtists: toSorted(artists, 15),
     topPlayedTracks,
     monthlyVelocity: velocitySorted,
+    sonicProfile: {
+      avgBpm: allTracks.length > 0 ? Math.round(sumBpm / allTracks.length) : 0,
+      avgValence: allTracks.length > 0 ? Math.round((sumValence / allTracks.length) * 100) / 100 : 0,
+      avgArousal: allTracks.length > 0 ? Math.round((sumArousal / allTracks.length) * 100) / 100 : 0,
+      aiMeasuredCount,
+      topKeys: toSorted(camelotKeys, 8),
+    },
   };
 }
