@@ -353,8 +353,10 @@ export function applyCurationFilters(
   const sortMode = filters.sortMode || (filters.maxTracks ? 'best_fit' : 'added_desc');
   const fitScore = (t: TrackRecord): number => {
     const ruleHits = relevanceScores?.get(t.id) || 1;
+    const isAiTagged = (t.enrichment_sources_json || '').includes('ai:') ? 12 : 0;
     return (
       ruleHits * 40 +
+      isAiTagged +
       Math.min(40, (t.play_count || 0) * 6) +
       scoreTrackOfficialness(t) * 0.35 +
       (t.popularity || 0) * 0.2

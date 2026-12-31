@@ -149,18 +149,26 @@ function trackMatchesCondition(track: TrackRecord, cond: ComboCondition): boolea
     case 'genre': {
       const genres = parseList(track.genres_json).map((g) => g.toLowerCase());
       const subgenres = parseList(track.subgenres_json).map((s) => s.toLowerCase());
-      matched = genres.includes(val) || subgenres.includes(val);
+      matched =
+        genres.includes(val) ||
+        subgenres.includes(val) ||
+        subgenres.some((s) => s.includes(val));
       break;
     }
     case 'mood': {
       const moods = parseList(track.moods_json).map((m) => m.toLowerCase());
       const vibes = parseList(track.vibes_json).map((v) => v.toLowerCase());
-      matched = moods.includes(val) || vibes.includes(val);
+      matched = moods.includes(val) || vibes.includes(val) || vibes.some((v) => v.includes(val));
       break;
     }
     case 'vibe': {
       const vibes = parseList(track.vibes_json).map((v) => v.toLowerCase());
-      matched = vibes.some((v) => v.includes(val));
+      const subgenres = parseList(track.subgenres_json).map((s) => s.toLowerCase());
+      const moods = parseList(track.moods_json).map((m) => m.toLowerCase());
+      matched =
+        vibes.some((v) => v.includes(val)) ||
+        subgenres.some((s) => s.includes(val)) ||
+        moods.some((m) => m.includes(val));
       break;
     }
     case 'decade': {

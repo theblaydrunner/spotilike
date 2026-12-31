@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { Analytics } from './pages/Analytics';
-import { Brain } from './pages/Brain';
 import { Builder } from './pages/Builder';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
@@ -13,6 +12,7 @@ import { Settings } from './pages/Settings';
 import { SetupWizard } from './pages/SetupWizard';
 import { Suggestions } from './pages/Suggestions';
 import { Triage } from './pages/Triage';
+import { Visual } from './pages/Visual';
 import { api, type AppStatus } from './lib/api';
 import { ThemeProvider } from './lib/theme';
 
@@ -161,7 +161,8 @@ export function App() {
           />
           <Route path="/triage" element={<Triage status={status} />} />
           <Route path="/radar" element={<Radar status={status} />} />
-          <Route path="/brain" element={<Brain />} />
+          <Route path="/visual" element={<Visual />} />
+          <Route path="/brain" element={<Navigate to="/visual" replace />} />
           <Route path="/library" element={<Library />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route

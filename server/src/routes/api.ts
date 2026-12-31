@@ -114,6 +114,7 @@ import {
   type BrainFocus,
   type BrainNodeKind,
 } from '../brain.js';
+import { buildVinylCrateData, buildWorldMapData } from '../visual.js';
 import {
   generateAiPlaylistConcepts,
   generatePlaylistFromPrompt,
@@ -1971,4 +1972,17 @@ apiRouter.get('/triage/preview', async (req, res) => {
   } catch {
     res.json({ previewUrl: null });
   }
+});
+
+// --- Visual Studio APIs (v2.2.0: World Sound Map + Vinyl Crate & Mosaic Wall) ---
+
+apiRouter.get('/visual/world', (_req, res) => {
+  const allTracks = getAllTracks();
+  res.json(buildWorldMapData(allTracks));
+});
+
+apiRouter.get('/visual/crate', (req, res) => {
+  const limit = Math.min(400, Math.max(20, Number(req.query.limit || 220)));
+  const allTracks = getAllTracks();
+  res.json({ albums: buildVinylCrateData(allTracks, limit) });
 });

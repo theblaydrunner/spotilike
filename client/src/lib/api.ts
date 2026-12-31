@@ -403,6 +403,46 @@ export interface LibraryTrack {
   lastPlayedAt: string | null;
 }
 
+export interface WorldRegionStat {
+  nationality: string;
+  trackCount: number;
+  pct: number;
+  artistCount: number;
+  topArtists: Array<{ name: string; count: number }>;
+  sampleTracks: Array<{
+    id: string;
+    name: string;
+    artist: string;
+    albumImageUrl: string;
+    year: number | null;
+  }>;
+}
+
+export interface VinylAlbumEntry {
+  key: string;
+  albumName: string;
+  artist: string;
+  coverUrl: string;
+  year: number | null;
+  decade: string | null;
+  likedCount: number;
+  genres: string[];
+  subgenres: string[];
+  moods: string[];
+  vibes: string[];
+  representativeTrack: {
+    id: string;
+    name: string;
+    externalUrl: string;
+    playCount: number;
+  };
+  tracks: Array<{
+    id: string;
+    name: string;
+    externalUrl: string;
+  }>;
+}
+
 export interface LibraryResponse {
   total: number;
   page: number;
@@ -499,6 +539,10 @@ export const api = {
     request<{ previewUrl: string | null }>(
       `/api/triage/preview?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
     ),
+  getVisualWorld: () =>
+    request<{ totalWithOrigin: number; regions: WorldRegionStat[] }>('/api/visual/world'),
+  getVisualCrate: (limit = 220) =>
+    request<{ albums: VinylAlbumEntry[] }>(`/api/visual/crate?limit=${limit}`),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',

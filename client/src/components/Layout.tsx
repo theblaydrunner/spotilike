@@ -130,9 +130,9 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       iconClass: 'text-sky-400',
     },
     {
-      to: '/brain',
-      label: 'Brain',
-      tip: 'Interactive 60 FPS Sonic Brain neural constellation and radar visualizer',
+      to: '/visual',
+      label: 'Visual',
+      tip: 'Visual Studio: Sonic Brain mind map, World Sound Atlas, and 3D Vinyl Crate & Color Mosaic Wall',
       icon: Brain,
       end: false,
       iconClass: 'text-emerald-400',
