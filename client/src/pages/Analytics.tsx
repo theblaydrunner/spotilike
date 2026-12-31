@@ -462,6 +462,143 @@ export function Analytics() {
                     </div>
                   </div>
                 )}
+
+                {/* Coverage Funnel */}
+                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Enrichment &amp; Sonic DNA Coverage Funnel
+                  </div>
+                  {[
+                    { label: 'Base Enriched', val: analytics.enrichedCount, color: 'bg-emerald-400' },
+                    {
+                      label: 'Real Deezer BPM',
+                      val: analytics.sonicProfile.bpmMeasuredCount ?? 0,
+                      color: 'bg-sky-400',
+                    },
+                    {
+                      label: 'AI Sonic DNA',
+                      val: analytics.sonicProfile.aiMeasuredCount,
+                      color: 'bg-amber-400',
+                    },
+                  ].map((row) => {
+                    const pct =
+                      analytics.totalTracks > 0
+                        ? Math.round((row.val / analytics.totalTracks) * 100)
+                        : 0;
+                    return (
+                      <div key={row.label} className="space-y-0.5 text-[11px]">
+                        <div className="flex justify-between text-slate-300">
+                          <span>{row.label}</span>
+                          <span className="font-mono text-slate-400">
+                            {row.val.toLocaleString()} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div className={`h-full ${row.color}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Granular MIR Breakdown: BPM Histogram + Emotional Quadrants + Track Durations + Unplayed Artists */}
+            {analytics.sonicProfile?.bpmDistribution && (
+              <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <BarChart3 className="h-4 w-4 text-sky-400" />
+                  Tempo, Mood Quadrants &amp; Duration Breakdown
+                </h3>
+
+                <div className="space-y-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    BPM Distribution
+                  </div>
+                  {(() => {
+                    const maxB = Math.max(
+                      1,
+                      ...analytics.sonicProfile!.bpmDistribution!.map((x) => x.count)
+                    );
+                    return analytics.sonicProfile!.bpmDistribution!.map((b) => (
+                      <div key={b.label} className="flex items-center gap-2 text-[11px]">
+                        <span className="w-24 shrink-0 text-slate-300">{b.label}</span>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className="h-full bg-emerald-400"
+                            style={{ width: `${Math.round((b.count / maxB) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-10 text-right font-mono text-slate-400">{b.count}</span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+
+                {analytics.sonicProfile.quadrantBreakdown && (
+                  <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Russell Emotional Quadrants
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {analytics.sonicProfile.quadrantBreakdown.map((q) => {
+                        const pct =
+                          analytics.totalTracks > 0
+                            ? Math.round((q.count / analytics.totalTracks) * 100)
+                            : 0;
+                        return (
+                          <div
+                            key={q.label}
+                            className="rounded-xl border border-slate-800 bg-[#0B0E14] p-2.5"
+                          >
+                            <div className="text-[11px] font-medium text-slate-200">{q.label}</div>
+                            <div className="mt-0.5 font-mono text-xs text-emerald-300">
+                              {q.count.toLocaleString()}{' '}
+                              <span className="text-slate-500">({pct}%)</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {analytics.sonicProfile.durationDistribution && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Track Lengths:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {analytics.sonicProfile.durationDistribution.map((d) => (
+                        <span
+                          key={d.label}
+                          className="rounded-md border border-slate-800 bg-[#0B0E14] px-2 py-0.5 font-mono text-slate-300"
+                        >
+                          {d.label}: <strong className="text-white">{d.count}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {analytics.sonicProfile.topUnplayedArtists &&
+                  analytics.sonicProfile.topUnplayedArtists.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Most Liked With 0 Tracked Plays
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analytics.sonicProfile.topUnplayedArtists.slice(0, 8).map((a) => (
+                          <span
+                            key={a.label}
+                            className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200"
+                          >
+                            {a.label} <span className="opacity-70">({a.count})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
               </div>
             )}
 

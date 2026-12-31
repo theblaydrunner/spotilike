@@ -107,6 +107,10 @@ import {
   syncAllEnabledPlaylists,
   syncManagedPlaylist,
 } from '../rules/syncPlaylists.js';
+import {
+  commitInjectedCandidates,
+  previewCascadeInject,
+} from '../rules/injectCascade.js';
 import { runPublicPlaylistDnaScan } from '../playlistDna.js';
 import { getPlaylistCoverData, pushPlaylistCoverToSpotify } from '../coverArt.js';
 import { healTracks, scanLibraryHealth } from '../healer.js';
@@ -2207,6 +2211,51 @@ apiRouter.post('/playlists/:id/tracks/remove', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Failed to remove tracks from playlist.',
+    });
+  }
+});
+
+// --- Progressive Cascade Inject Songs Preview & Commit (v2.8.0) ---
+
+apiRouter.post('/playlists/:id/inject/preview', async (req, res) => {
+  try {
+    const count = Number(req.body?.count || 10);
+    const query = typeof req.body?.query === 'string' ? req.body.query : undefined;
+    const stage1Source =
+      req.body?.stage1Source === 'ai' || req.body?.stage1Source === 'both'
+        ? req.body.stage1Source
+        : 'free';
+    const stage2Verify = req.body?.stage2Verify === 'ai_deep' ? 'ai_deep' : 'free';
+    const result = await previewCascadeInject(req.params.id, {
+      count,
+      query,
+      stage1Source,
+      stage2Verify,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to preview injected songs.',
+    });
+  }
+});
+
+apiRouter.post('/playlists/:id/inject/commit', async (req, res) => {
+  const tracks = Array.isArray(req.body?.tracks)
+    ? (req.body.tracks as Array<{ title?: string; artist?: string }>)
+        .filter((t) => t?.title && t?.artist)
+        .map((t) => ({ title: String(t.title), artist: String(t.artist) }))
+    : [];
+  if (tracks.length === 0) {
+    res.status(400).json({ error: 'Select at least one track to inject.' });
+    return;
+  }
+  try {
+    const result = await commitInjectedCandidates(req.params.id, tracks);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to inject tracks into Spotify playlist.',
     });
   }
 });

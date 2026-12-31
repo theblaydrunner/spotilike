@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
+  Activity,
   BarChart3,
+  Bell,
+  CheckCircle2,
   Compass,
   Disc3,
   EyeOff,
@@ -17,13 +20,17 @@ import {
   PanelLeftClose,
   PanelTop,
   RefreshCw,
+  Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Wand2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { api, type AppStatus } from '../lib/api';
+import { CommandPalette } from './CommandPalette';
 import {
   NAV_LAYOUT_OPTIONS,
   THEME_OPTIONS,
@@ -42,9 +49,26 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [zenDrawerOpen, setZenDrawerOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [notifsOpen, setNotifsOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [resizingSidebar, setResizingSidebar] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const syncing = status?.syncState.running;
+  const enriching = status?.enrichmentState.running;
+  const activeTaskCount = (syncing ? 1 : 0) + (enriching ? 1 : 0);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (!resizingSidebar) return;
@@ -305,12 +329,247 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
     </div>
   );
 
+  const tasksPopover = tasksOpen && (
+    <div className="fixed right-4 top-14 z-50 w-80 rounded-2xl border border-slate-700/80 bg-[#131822] p-4 shadow-2xl space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <Activity className="h-3.5 w-3.5 text-emerald-400" />
+          Active Tasks ({activeTaskCount})
+        </span>
+        <button
+          type="button"
+          onClick={() => setTasksOpen(false)}
+          className="rounded p-0.5 text-slate-400 hover:text-white cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {activeTaskCount === 0 ? (
+        <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-4 text-center text-xs text-slate-400">
+          All background tasks are idle.
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {syncing && status?.syncState && (
+            <div className="rounded-xl border border-emerald-500/30 bg-[#0B0E14] p-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-emerald-300 font-semibold">
+                <span>Spotify Sync ({status.syncState.mode})</span>
+                <span className="font-mono">
+                  {status.syncState.fetched}
+                  {status.syncState.totalEstimate ? `/${status.syncState.totalEstimate}` : ''}
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-emerald-400 transition-all"
+                  style={{
+                    width: `${
+                      status.syncState.totalEstimate
+                        ? Math.min(
+                            100,
+                            Math.round((status.syncState.fetched / status.syncState.totalEstimate) * 100)
+                          )
+                        : 40
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {enriching && status?.enrichmentState && (
+            <div className="rounded-xl border border-amber-500/30 bg-[#0B0E14] p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between text-amber-300 font-semibold">
+                <span>Enrichment / Deep Tag</span>
+                <span className="font-mono">
+                  {status.enrichmentState.processed}/{status.enrichmentState.totalTarget}
+                </span>
+              </div>
+              <div className="truncate text-[11px] text-slate-400">
+                {status.enrichmentState.currentTrack || 'Processing...'}
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-amber-400 transition-all"
+                  style={{
+                    width: `${
+                      status.enrichmentState.totalTarget > 0
+                        ? Math.round(
+                            (status.enrichmentState.processed / status.enrichmentState.totalTarget) * 100
+                          )
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void api.stopEnrichment()}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              >
+                <Square className="h-2.5 w-2.5 fill-current" />
+                Stop Task
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const notificationsPopover = notifsOpen && (
+    <div className="fixed right-4 top-14 z-50 w-80 rounded-2xl border border-slate-700/80 bg-[#131822] p-4 shadow-2xl space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <Bell className="h-3.5 w-3.5 text-sky-400" />
+          Task History
+        </span>
+        <button
+          type="button"
+          onClick={() => setNotifsOpen(false)}
+          className="rounded p-0.5 text-slate-400 hover:text-white cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+        {status?.enrichmentState.lastFinishedAt && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-[#0B0E14] p-2.5 text-xs">
+            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-slate-200">Last Enrichment / Deep Tag</div>
+              <div className="text-[11px] text-slate-400">
+                Processed {status.enrichmentState.processed} tracks •{' '}
+                {new Date(status.enrichmentState.lastFinishedAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+        {(status?.recentLogs || []).slice(0, 8).map((log) => (
+          <div
+            key={log.id}
+            className="flex items-start gap-2 rounded-xl border border-slate-800 bg-[#0B0E14] p-2.5 text-xs"
+          >
+            {log.status === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            ) : (
+              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="font-medium capitalize text-slate-200">{log.mode} sync</span>
+                <span className="text-slate-500">
+                  {new Date(log.started_at + 'Z').toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+              <div className="truncate text-[11px] text-slate-400">
+                {log.message || `${log.tracks_added} added`}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const utilityButtons = (
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => setCmdOpen(true)}
+        title="Command Palette (Ctrl+K)"
+        className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-[#131822]/90 px-2.5 py-1.5 text-[11px] text-slate-400 hover:border-slate-700 hover:text-white cursor-pointer"
+      >
+        <Search className="h-3.5 w-3.5 text-emerald-400" />
+        <span className="hidden sm:inline">Ctrl+K</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setTasksOpen((o) => !o);
+          setNotifsOpen(false);
+          setAppearanceOpen(false);
+        }}
+        title="Active Tasks & Progress"
+        className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+          activeTaskCount > 0
+            ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+            : 'border-slate-800 bg-[#131822]/90 text-slate-400 hover:text-white'
+        }`}
+      >
+        <Activity className={`h-3.5 w-3.5 ${activeTaskCount > 0 ? 'animate-pulse text-amber-400' : ''}`} />
+        {activeTaskCount > 0 && <span className="font-mono">{activeTaskCount}</span>}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setNotifsOpen((o) => !o);
+          setTasksOpen(false);
+          setAppearanceOpen(false);
+        }}
+        title="Task History & Notifications"
+        className="rounded-full border border-slate-800 bg-[#131822]/90 p-1.5 text-slate-400 hover:border-slate-700 hover:text-sky-400 cursor-pointer"
+      >
+        <Bell className="h-3.5 w-3.5" />
+      </button>
+
+      {status?.spotifyConnected && (
+        <button
+          type="button"
+          onClick={onSyncNow}
+          disabled={syncing}
+          title="Live Sync Now"
+          className="rounded-full border border-emerald-500/30 bg-emerald-500/10 p-1.5 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => {
+          setAppearanceOpen((o) => !o);
+          setTasksOpen(false);
+          setNotifsOpen(false);
+        }}
+        title="Theme & Layout"
+        className="rounded-full border border-slate-800 bg-[#131822]/90 p-1.5 text-slate-300 hover:border-slate-700 hover:text-emerald-400 cursor-pointer"
+      >
+        <Palette className="h-3.5 w-3.5" />
+      </button>
+
+      {status?.passcodeEnabled && (
+        <button
+          type="button"
+          onClick={handleLock}
+          title="Lock Spotilike"
+          className="rounded-full border border-slate-800 bg-[#131822]/90 p-1.5 text-slate-400 hover:text-amber-300 cursor-pointer"
+        >
+          <Lock className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
   const isSidebarMode = navLayout === 'sidebar' || navLayout === 'rail';
   const isRail = navLayout === 'rail';
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
       {appearancePopover}
+      {tasksPopover}
+      {notificationsPopover}
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onSyncNow={onSyncNow} />
 
       {/* --- MODE 1: TOP BAR --- */}
       {navLayout === 'topbar' && (
@@ -344,34 +603,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {status?.spotifyConnected ? (
-                <>
-                  <button
-                    onClick={onSyncNow}
-                    disabled={syncing}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                    {syncing
-                      ? `Syncing (${status.syncState.fetched}${
-                          status.syncState.totalEstimate ? `/${status.syncState.totalEstimate}` : ''
-                        })`
-                      : 'Live Sync'}
-                  </button>
-                  <div className="hidden 2xl:flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1 text-xs text-slate-300">
-                    {status.user?.avatarUrl ? (
-                      <img
-                        src={status.user.avatarUrl}
-                        alt={status.user.displayName}
-                        className="h-5 w-5 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    )}
-                    <span className="max-w-[100px] truncate">{status.user?.displayName}</span>
-                  </div>
-                </>
-              ) : (
+              {!status?.spotifyConnected && (
                 <Link
                   to="/setup"
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
@@ -380,26 +612,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                   Connect Spotify
                 </Link>
               )}
-
-              <button
-                type="button"
-                onClick={() => setAppearanceOpen((o) => !o)}
-                title="Theme & Layout"
-                className="rounded-full border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-emerald-400 cursor-pointer"
-              >
-                <Palette className="h-3.5 w-3.5" />
-              </button>
-
-              {status?.passcodeEnabled && (
-                <button
-                  type="button"
-                  onClick={handleLock}
-                  title="Lock Spotilike"
-                  className="rounded-full border border-slate-800 bg-slate-900 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                </button>
-              )}
+              {utilityButtons}
             </div>
           </div>
 
@@ -502,8 +715,8 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
               {renderNavLinks(isRail)}
             </nav>
 
-            <div className="border-t border-slate-800/70 p-2.5 space-y-2">
-              {isRail && (
+            {isRail && (
+              <div className="border-t border-slate-800/70 p-2.5">
                 <button
                   type="button"
                   onClick={() => setNavLayout('sidebar')}
@@ -512,34 +725,8 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                 >
                   <PanelLeft className="h-4 w-4" />
                 </button>
-              )}
-
-              {status?.spotifyConnected && (
-                <button
-                  onClick={onSyncNow}
-                  disabled={syncing}
-                  title="Live Sync"
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 ${
-                    isRail ? 'p-2' : 'px-3 py-2'
-                  } text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer`}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                  {!isRail && (syncing ? `Syncing (${status.syncState.fetched})` : 'Live Sync')}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setAppearanceOpen((o) => !o)}
-                title="Theme & Layout"
-                className={`flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 ${
-                  isRail ? 'p-2' : 'px-3 py-2'
-                } text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-emerald-400 cursor-pointer`}
-              >
-                <Palette className="h-3.5 w-3.5" />
-                {!isRail && 'Theme & Layout'}
-              </button>
-            </div>
+              </div>
+            )}
 
             {/* Drag-to-resize handle on right edge of Left Sidebar */}
             {!isRail && (
@@ -556,9 +743,14 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
         )}
 
         <div className="flex flex-1 flex-col min-w-0">
+          {isSidebarMode && (
+            <div className="sticky top-0 z-20 flex items-center justify-end border-b border-slate-800/60 bg-[#0B0E14]/85 px-6 py-2.5 backdrop-blur-md">
+              {utilityButtons}
+            </div>
+          )}
           <main
             className={`mx-auto w-full flex-1 px-4 sm:px-6 ${
-              navLayout === 'hidden' ? 'max-w-[1440px] pt-16 pb-8' : 'max-w-7xl py-8'
+              navLayout === 'hidden' ? 'max-w-[1440px] pt-16 pb-8' : 'max-w-7xl py-6'
             }`}
           >
             <Outlet />

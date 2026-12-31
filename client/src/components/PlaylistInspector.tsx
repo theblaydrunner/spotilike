@@ -9,6 +9,7 @@ import {
   Music,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Sparkles,
@@ -20,11 +21,13 @@ import {
   type ManagedPlaylist,
   type PlaylistInspectorTrack,
 } from '../lib/api';
+import { TagLegend } from './TagLegend';
 
 interface PlaylistInspectorProps {
   playlists: ManagedPlaylist[];
   initialPlaylistId?: string | null;
   onLibraryChanged?: () => Promise<void>;
+  onOpenInject?: (pl: ManagedPlaylist) => void;
 }
 
 type StatusFilter = 'all' | 'new' | 'liked';
@@ -34,6 +37,7 @@ export function PlaylistInspector({
   playlists,
   initialPlaylistId,
   onLibraryChanged,
+  onOpenInject,
 }: PlaylistInspectorProps) {
   const [selectedId, setSelectedId] = useState<string>(
     initialPlaylistId || playlists[0]?.id || ''
@@ -315,16 +319,59 @@ export function PlaylistInspector({
                 )}
               </div>
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void loadPlaylistTracks(activePlaylist.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Refresh from Spotify
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <TagLegend />
+                {onOpenInject && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInject(activePlaylist)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Inject New Songs
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void loadPlaylistTracks(activePlaylist.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  Refresh from Spotify
+                </button>
+              </div>
             </div>
+
+            {/* Playlist Sonic DNA Strip */}
+            {tracks.length > 0 && (() => {
+              const vibeCounts = new Map<string, number>();
+              const genreCounts = new Map<string, number>();
+              for (const tr of tracks) {
+                for (const v of tr.vibes) vibeCounts.set(v, (vibeCounts.get(v) || 0) + 1);
+                for (const g of tr.genres) genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
+              }
+              const topVibes = Array.from(vibeCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
+              const topGenres = Array.from(genreCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+              if (topVibes.length === 0 && topGenres.length === 0) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+                    Playlist DNA:
+                  </span>
+                  {topGenres.map((g) => (
+                    <span key={g} className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                      {g}
+                    </span>
+                  ))}
+                  {topVibes.map((v) => (
+                    <span key={v} className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+                      {v}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* Filter Pills + Search + Sort */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">

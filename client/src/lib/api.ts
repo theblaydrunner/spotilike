@@ -243,7 +243,12 @@ export interface LibraryAnalytics {
     avgValence: number;
     avgArousal: number;
     aiMeasuredCount: number;
+    bpmMeasuredCount?: number;
     topKeys: Array<{ label: string; count: number }>;
+    bpmDistribution?: Array<{ label: string; count: number }>;
+    durationDistribution?: Array<{ label: string; count: number }>;
+    quadrantBreakdown?: Array<{ label: string; count: number }>;
+    topUnplayedArtists?: Array<{ label: string; count: number }>;
   };
 }
 
@@ -488,6 +493,28 @@ export interface MoodRadarPoint {
   vibes: string[];
 }
 
+export interface InjectCandidatePreview {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  coverUrl: string | null;
+  previewUrl: string | null;
+  bpm: number | null;
+  fitScore: number;
+  reason: string;
+  source: 'free_dna' | 'ai';
+  verifiedBy: 'free_cascade' | 'ai_deep';
+}
+
+export interface PlaylistDnaFingerprint {
+  avgBpm: number;
+  avgValence: number;
+  avgArousal: number;
+  topGenres: string[];
+  topVibes: string[];
+}
+
 export interface PlaylistInspectorTrack {
   position: number;
   id: string;
@@ -639,6 +666,32 @@ export const api = {
     request<{ ok: boolean; removedCount: number }>(
       `/api/playlists/${encodeURIComponent(playlistId)}/tracks/remove`,
       { method: 'POST', body: JSON.stringify({ uris }) }
+    ),
+  previewInjectSongs: (
+    playlistId: string,
+    payload: {
+      count: number;
+      query?: string;
+      stage1Source: 'free' | 'ai' | 'both';
+      stage2Verify: 'free' | 'ai_deep';
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      playlistDna: PlaylistDnaFingerprint;
+      candidates: InjectCandidatePreview[];
+      stats: { rawScanned: number; filteredOut: number; verifiedCount: number };
+    }>(`/api/playlists/${encodeURIComponent(playlistId)}/inject/preview`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  commitInjectSongs: (
+    playlistId: string,
+    tracks: Array<{ title: string; artist: string }>
+  ) =>
+    request<{ ok: boolean; injectedCount: number; unresolvedCount: number }>(
+      `/api/playlists/${encodeURIComponent(playlistId)}/inject/commit`,
+      { method: 'POST', body: JSON.stringify({ tracks }) }
     ),
   runOctagonDiscover: (payload: {
     label: string;

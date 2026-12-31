@@ -3,6 +3,22 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.8.0] - 2026-12-31
+
+### Added
+- **Progressive Cascade "Inject Songs" Engine & Dry-Run Preview (`/playlists` & Playlist Inspector):**
+  - Independent per-stage AI / No-AI mix-and-match toggles with upfront token estimates: **Stage 1 Candidate Sourcing** (`Free DNA 0 tok` | `AI Only` | `Both`) and **Stage 2 Sonic Verification** (`Free BPM Cascade 0 tok` | `AI Deep Verify 1-batch call`).
+  - Audition every verified candidate with **30s previews**, **Fit Score %**, **Measured BPM**, and checkboxes before pushing to Spotify — accessible via prominent **`+ Inject Songs`** buttons on every playlist card and in the Playlist Inspector header.
+- **Persistent Active Tasks, Notifications History & `Ctrl + K` Command Palette (`Layout.tsx`):**
+  - Replaced bulky bottom-left sidebar buttons with a sleek top-right utility strip featuring **`Ctrl + K` Command Palette** (jump to any page, playlist, song, or trigger sync), **Active Tasks** floating progress popover with **Stop**, **Task History Bell**, and compact Sync/Theme/Lock icons.
+- **Power-User Library Table & Tag Legend (`/library`, `/`, Playlist Inspector):**
+  - Added color-coded **Tag Legend** popover, **clickable sortable column headers** (`Track`, `BPM / Key`, `Valence / Energy`, `Era / Origin`, `Plays`, `Liked`), **customizable visible columns** (`Columns` menu persisted in `localStorage`), and **Compact Rows** toggle.
+- **Granular MIR Analytics (`/analytics`):**
+  - Added **Enrichment & Sonic DNA Coverage Funnel**, **BPM Distribution Histogram**, **Russell Emotional Quadrants**, **Track Length Breakdown**, and **Most Liked Artists With 0 Tracked Plays**.
+- **Cleaner Settings Architecture (`/settings`):**
+  - Consolidated all credentials into **Connections & API Keys** (Spotify + AI Provider + Last.fm) and reframed Enrichment into **Basic Enrichment** (core free genres/moods/origins) vs **Advanced Sonic DNA & AI Deep Tagging**.
+- **Playlist Sonic DNA Strip:** Displays top genres and bespoke vibes directly inside the **Playlist Inspector** header.
+
 ## [2.6.0] - 2026-12-31
 
 ### Added

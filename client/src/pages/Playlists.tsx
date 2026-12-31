@@ -41,6 +41,7 @@ import {
   type PresetSection,
 } from '../lib/api';
 import { CoverDesignerModal } from '../components/CoverDesignerModal';
+import { InjectSongsModal } from '../components/InjectSongsModal';
 import { PlaylistDnaPanel } from '../components/PlaylistDnaPanel';
 import { PlaylistInspector } from '../components/PlaylistInspector';
 import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
@@ -95,6 +96,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [deleting, setDeleting] = useState(false);
   const [hubView, setHubView] = useState<'hub' | 'octagon' | 'inspector'>('hub');
   const [inspectorPlaylistId, setInspectorPlaylistId] = useState<string | null>(null);
+  const [injectTarget, setInjectTarget] = useState<ManagedPlaylist | null>(null);
 
   // Create & Fine-Tune Playlist Modal state (with Track Count & Strictness slider)
   const [createDraft, setCreateDraft] = useState<{
@@ -618,6 +620,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         <PlaylistInspector
           playlists={managed}
           initialPlaylistId={inspectorPlaylistId}
+          onOpenInject={(pl) => setInjectTarget(pl)}
           onLibraryChanged={async () => {
             await loadData();
             await refreshStatus();
@@ -815,16 +818,25 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setInjectTarget(pl)}
+                      title="Inject verified new songs into this playlist (Free Cascade or AI Deep Verify + Preview)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Inject Songs
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openInfuseModal(pl)}
-                      title="Infuse new crowd-favorite discoveries or configure Auto-Infuse"
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition cursor-pointer ${
+                      title="Configure Growth-Triggered Auto-Inject schedule"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition cursor-pointer ${
                         pl.filters?.autoInfuseEnabled
                           ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                          : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                          : 'border-slate-800 text-slate-400 hover:bg-slate-800'
                       }`}
                     >
-                      <Dna className="h-3.5 w-3.5 text-emerald-400" />
-                      Infuse{pl.filters?.autoInfuseEnabled ? ' (Auto)' : ''}
+                      <Dna className="h-3.5 w-3.5" />
+                      {pl.filters?.autoInfuseEnabled ? 'Auto' : ''}
                     </button>
                     <button
                       type="button"
@@ -1685,6 +1697,19 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Progressive Cascade Inject New Songs Modal (v2.8.0) */}
+      {injectTarget && (
+        <InjectSongsModal
+          playlist={injectTarget}
+          status={status}
+          onClose={() => setInjectTarget(null)}
+          onInjected={async () => {
+            await loadData();
+            await refreshStatus();
+          }}
+        />
       )}
 
       {/* Smart Discovery Infusion & Auto-Infuse Modal */}

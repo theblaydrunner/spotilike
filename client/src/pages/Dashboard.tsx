@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, type AppStatus, type LibraryTrack } from '../lib/api';
+import { TagLegend } from '../components/TagLegend';
 
 interface DashboardProps {
   status: AppStatus | null;
@@ -150,12 +151,15 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
                   : 'Preview of how tracks map to automatic playlists once connected'}
               </p>
             </div>
-            <Link
-              to="/library"
-              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
-            >
-              Open Library →
-            </Link>
+            <div className="flex items-center gap-2.5">
+              <TagLegend />
+              <Link
+                to="/library"
+                className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+              >
+                Open Library →
+              </Link>
+            </div>
           </div>
 
           <div className="space-y-2.5">

@@ -372,9 +372,9 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-800 bg-[#131822] p-1.5">
         {(
           [
-            { id: 'account', label: 'Account & Sync' },
+            { id: 'account', label: 'Connections & API Keys' },
+            { id: 'enrichment', label: 'Enrichment (Basic & Advanced)' },
             { id: 'appearance', label: 'Appearance & Layout' },
-            { id: 'enrichment', label: 'Enrichment & AI' },
             { id: 'playlists', label: 'Playlists & Play History' },
             { id: 'security', label: 'Backups & Security' },
           ] as const
@@ -722,19 +722,19 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </div>
         </div>
 
-        {/* SECTION 1: FREE & AUTOMATIC ENRICHMENT (ZERO AI REQUIRED) */}
+        {/* SECTION 1: BASIC ENRICHMENT (CORE SPOTILIKE — FREE, ZERO AI REQUIRED) */}
         <div className="rounded-2xl border border-emerald-500/25 bg-[#131822] p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
-                <span>1. Free &amp; Automatic Enrichment (No AI Required)</span>
+                <span>Basic Enrichment (Core Genres, Moods &amp; Origins)</span>
                 <SettingTip
                   impact="Recommended"
-                  text="Core zero-key sources that power Genres, Artist Nationalities (World Sound Map), and real studio BPM (Harmonic DJ Flow & BPM sorting) with zero API keys and zero AI tokens."
+                  text="The original core of Spotilike: zero-key MusicBrainz artist nationalities + iTunes primary genres + automatic sync enrichment. Works 100% free without AI."
                 />
               </div>
               <p className="mt-0.5 text-xs text-slate-400">
-                Runs completely free on every new liked song — no accounts or tokens needed.
+                Everything you need for Genres, Moods, Decades, and Nationalities — 100% free.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -922,21 +922,28 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </div>
         </div>
 
-        {/* SECTION 2: OPTIONAL AI / LLM DEEP TAGGER */}
+        {/* SECTION 2: ADVANCED SONIC DNA & AI DEEP TAGGING */}
         <div className="rounded-2xl border border-amber-500/25 bg-[#131822] p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
                 <Cpu className="h-4 w-4 text-amber-400" />
-                <span>2. AI / LLM Deep Tagging &amp; Curation</span>
+                <span>Advanced Sonic DNA &amp; AI Deep Tagging</span>
                 <SettingTip
                   impact="High Impact"
-                  text="Purpose: Uses Gemini, Claude, OpenAI, or local Ollama to generate song-accurate moods, specific subgenres, 2-4 bespoke vibes (e.g. Slow Burn, Late Night Drive), and song-level Valence/Arousal/Camelot Key — plus powers AI Prompt Studio & AI Infusion. Needed? Not required (Spotilike works fully without AI), but delivers a huge jump in playlist precision."
+                  text="Power-user mode: adds song-accurate moods, specific subgenres, bespoke vibes (e.g. Slow Burn, Late Night Drive), and song-level Valence/Arousal/Camelot Key. Configure your AI API key in the Connections & API Keys tab — or keep it disabled to use free Sonic DNA only."
                 />
               </div>
               <p className="mt-0.5 text-xs text-slate-400">
-                Optional upgrade — unlocks bespoke vibes, song-level mood accuracy, AI Prompt
-                Studio, and AI Infusion.
+                Optional deep tagging — manage API keys in{' '}
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab('account')}
+                  className="text-emerald-400 underline hover:text-emerald-300 cursor-pointer"
+                >
+                  Connections &amp; API Keys
+                </button>
+                .
               </p>
             </div>
             {aiProvider !== 'none' && (
@@ -1210,10 +1217,11 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       </form>
       )}
 
-      {/* App & Sync Configuration */}
+      {/* App & Sync Configuration + AI & Last.fm API Keys */}
       {settingsTab === 'account' && (
+      <div className="space-y-5">
       <form onSubmit={handleSaveCore} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
-        <h2 className="text-base font-semibold text-white">App & Live Sync Configuration</h2>
+        <h2 className="text-base font-semibold text-white">Spotify API Credentials &amp; Live Sync</h2>
 
         <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3">
           <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
@@ -1304,10 +1312,149 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 cursor-pointer"
           >
             <Save className="h-4 w-4" />
-            Save Core Settings
+            Save Spotify &amp; Sync Settings
           </button>
         </div>
       </form>
+
+      {/* AI Provider & Last.fm API Keys Card (Right inside Connections & API Keys) */}
+      <form onSubmit={handleSaveEnrichment} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+              <Cpu className="h-4 w-4 text-amber-400" />
+              AI Provider &amp; Community API Keys
+              <SettingTip
+                impact="Optional"
+                text="All third-party API keys live here. Spotilike works 100% free with zero keys; connect Gemini/Claude/OpenAI/Ollama or Last.fm anytime."
+              />
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Manage your AI provider and optional Last.fm credentials in one place.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {aiProvider !== 'none' && (
+              <button
+                type="button"
+                onClick={handleTestAi}
+                disabled={testingAi}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+                {testingAi ? 'Testing...' : 'Test AI'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleTestLastfm}
+              disabled={testingLastfm}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+            >
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+              {testingLastfm ? 'Testing...' : 'Test Last.fm'}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-medium text-slate-300">AI Provider</label>
+            <select
+              value={aiProvider}
+              onChange={(e) => handleProviderChange(e.target.value as AiProviderType)}
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white"
+            >
+              <option value="none">Disabled (Free APIs only)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="openai">OpenAI (ChatGPT / Codex)</option>
+              <option value="openai_compatible">Custom OpenAI-Compatible (Ollama / OpenRouter)</option>
+            </select>
+          </div>
+          {aiProvider !== 'none' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-300">AI Model</label>
+              <input
+                type="text"
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+                placeholder={DEFAULT_MODELS[aiProvider]}
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {aiProvider !== 'none' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-300">
+                AI API Key {aiProvider === 'openai_compatible' ? '(Optional for Ollama)' : ''}
+              </label>
+              <input
+                type="password"
+                value={aiApiKey}
+                onChange={(e) => setAiApiKey(e.target.value)}
+                placeholder={hasAiKey ? '•••••••• (saved — leave blank to keep)' : 'Paste AI API Key'}
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white placeholder:text-slate-600"
+              />
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-medium text-slate-300">
+              Last.fm API Key (Optional)
+            </label>
+            <input
+              type="password"
+              value={lastfmApiKey}
+              onChange={(e) => setLastfmApiKey(e.target.value)}
+              placeholder={hasLastfmKey ? '•••••••• (saved — leave blank to keep)' : 'Paste Last.fm API Key'}
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white placeholder:text-slate-600"
+            />
+          </div>
+        </div>
+
+        {aiProvider === 'openai_compatible' && (
+          <div>
+            <label className="block text-xs font-medium text-slate-300">Custom Base URL</label>
+            <input
+              type="url"
+              value={aiBaseUrl}
+              onChange={(e) => setAiBaseUrl(e.target.value)}
+              placeholder="http://192.168.1.237:11434/v1"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white placeholder:text-slate-600"
+            />
+          </div>
+        )}
+
+        {aiTest && (
+          <div className={`text-xs ${aiTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {aiTest.message}
+          </div>
+        )}
+        {lastfmTest && (
+          <div className={`text-xs ${lastfmTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {lastfmTest.message}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-3 pt-1">
+          {enrichSaved && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+              <Check className="h-3.5 w-3.5" /> API Keys saved
+            </span>
+          )}
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+          >
+            <Save className="h-4 w-4" />
+            Save API Keys
+          </button>
+        </div>
+      </form>
+      </div>
       )}
 
       {/* Full Backup & Restore */}

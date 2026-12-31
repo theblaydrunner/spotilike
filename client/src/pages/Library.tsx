@@ -1,8 +1,39 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Music, Pencil, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowUpDown,
+  Columns3,
+  ExternalLink,
+  Music,
+  Pencil,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { api, formatDuration, type LibraryResponse, type LibraryTrack } from '../lib/api';
+import { TagLegend } from '../components/TagLegend';
 
 const MOOD_OPTIONS = ['Beats', 'Chill', 'High Energy', 'Moody', 'Party', 'Upbeat'];
+
+interface LibraryColumns {
+  tags: boolean;
+  sonicDna: boolean;
+  valenceArousal: boolean;
+  decadeOrigin: boolean;
+  plays: boolean;
+  addedAt: boolean;
+  duration: boolean;
+}
+
+const DEFAULT_COLS: LibraryColumns = {
+  tags: true,
+  sonicDna: true,
+  valenceArousal: false,
+  decadeOrigin: true,
+  plays: true,
+  addedAt: false,
+  duration: true,
+};
 
 export function Library() {
   const [q, setQ] = useState('');
@@ -16,6 +47,40 @@ export function Library() {
   const [data, setData] = useState<LibraryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
+  const [colsMenuOpen, setColsMenuOpen] = useState(false);
+  const [compactRows, setCompactRows] = useState<boolean>(
+    () => localStorage.getItem('spotilike_lib_compact') === '1'
+  );
+  const [cols, setCols] = useState<LibraryColumns>(() => {
+    try {
+      const saved = localStorage.getItem('spotilike_lib_cols');
+      if (saved) return { ...DEFAULT_COLS, ...JSON.parse(saved) };
+    } catch {
+      // ignore
+    }
+    return DEFAULT_COLS;
+  });
+
+  const toggleCol = (key: keyof LibraryColumns) => {
+    setCols((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      localStorage.setItem('spotilike_lib_cols', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const toggleCompact = () => {
+    setCompactRows((prev) => {
+      const next = !prev;
+      localStorage.setItem('spotilike_lib_compact', next ? '1' : '0');
+      return next;
+    });
+  };
+
+  const toggleHeaderSort = (descKey: string, ascKey: string) => {
+    setSort((prev) => (prev === descKey ? ascKey : descKey));
+    setPage(1);
+  };
 
   // Manual tag editor modal state
   const [editingTrack, setEditingTrack] = useState<LibraryTrack | null>(null);
@@ -121,6 +186,63 @@ export function Library() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <TagLegend />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setColsMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#131822] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:border-slate-700 hover:text-white cursor-pointer"
+            >
+              <Columns3 className="h-3.5 w-3.5 text-sky-400" />
+              Columns
+            </button>
+            {colsMenuOpen && (
+              <div className="absolute right-0 top-9 z-40 w-56 rounded-2xl border border-slate-700/80 bg-[#131822] p-3 shadow-2xl space-y-2 text-xs">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>Visible Columns</span>
+                  <button
+                    type="button"
+                    onClick={() => setColsMenuOpen(false)}
+                    className="text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {(
+                  [
+                    ['tags', 'Enriched Tags'],
+                    ['sonicDna', 'BPM & Camelot Key'],
+                    ['valenceArousal', 'Valence & Arousal'],
+                    ['decadeOrigin', 'Decade & Origin'],
+                    ['plays', 'Play Count'],
+                    ['addedAt', 'Date Liked'],
+                    ['duration', 'Duration'],
+                  ] as Array<[keyof LibraryColumns, string]>
+                ).map(([k, label]) => (
+                  <label key={k} className="flex items-center justify-between cursor-pointer text-slate-300">
+                    <span>{label}</span>
+                    <input
+                      type="checkbox"
+                      checked={cols[k]}
+                      onChange={() => toggleCol(k)}
+                      className="accent-emerald-500"
+                    />
+                  </label>
+                ))}
+                <div className="border-t border-slate-800 pt-2">
+                  <label className="flex items-center justify-between cursor-pointer text-slate-300">
+                    <span>Compact Rows</span>
+                    <input
+                      type="checkbox"
+                      checked={compactRows}
+                      onChange={toggleCompact}
+                      className="accent-sky-400"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -263,34 +385,97 @@ export function Library() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-800 bg-[#0F141E] text-xs uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-4 py-3">Track</th>
-                <th className="px-4 py-3">Enriched Tags</th>
-                <th className="hidden sm:table-cell px-4 py-3">Decade / Origin</th>
-                <th className="hidden md:table-cell px-4 py-3 text-right">Plays</th>
-                <th className="hidden md:table-cell px-4 py-3 text-right">Time</th>
+                <th className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('title_asc', 'added_desc')}
+                    className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                  >
+                    Track <ArrowUpDown className="h-3 w-3 opacity-60" />
+                  </button>
+                </th>
+                {cols.tags && <th className="px-4 py-3">Enriched Tags</th>}
+                {cols.sonicDna && (
+                  <th className="px-3 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleHeaderSort('bpm_desc', 'bpm_asc')}
+                      className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                    >
+                      BPM / Key <ArrowUpDown className="h-3 w-3 opacity-60" />
+                    </button>
+                  </th>
+                )}
+                {cols.valenceArousal && (
+                  <th className="px-3 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleHeaderSort('arousal_desc', 'arousal_asc')}
+                      className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                    >
+                      Valence / Energy <ArrowUpDown className="h-3 w-3 opacity-60" />
+                    </button>
+                  </th>
+                )}
+                {cols.decadeOrigin && (
+                  <th className="hidden sm:table-cell px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleHeaderSort('year_desc', 'year_asc')}
+                      className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                    >
+                      Era / Origin <ArrowUpDown className="h-3 w-3 opacity-60" />
+                    </button>
+                  </th>
+                )}
+                {cols.plays && (
+                  <th className="hidden md:table-cell px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleHeaderSort('plays_desc', 'plays_asc')}
+                      className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                    >
+                      Plays <ArrowUpDown className="h-3 w-3 opacity-60" />
+                    </button>
+                  </th>
+                )}
+                {cols.addedAt && (
+                  <th className="hidden lg:table-cell px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleHeaderSort('added_desc', 'added_asc')}
+                      className="inline-flex items-center gap-1 hover:text-white cursor-pointer uppercase"
+                    >
+                      Liked <ArrowUpDown className="h-3 w-3 opacity-60" />
+                    </button>
+                  </th>
+                )}
+                {cols.duration && (
+                  <th className="hidden md:table-cell px-4 py-3 text-right">Time</th>
+                )}
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {loading && !data ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-12 text-center text-slate-500">
                     Loading library...
                   </td>
                 </tr>
               ) : data && data.items.length > 0 ? (
                 data.items.map((t) => (
                   <tr key={t.id} className="transition hover:bg-slate-800/30">
-                    <td className="px-4 py-3">
+                    <td className={`px-4 ${compactRows ? 'py-1.5' : 'py-3'}`}>
                       <div className="flex items-center gap-3">
                         {t.albumImageUrl ? (
                           <img
                             src={t.albumImageUrl}
                             alt={t.albumName}
-                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                            className={`${compactRows ? 'h-8 w-8' : 'h-10 w-10'} shrink-0 rounded-lg object-cover`}
                           />
                         ) : (
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-500">
+                          <div className={`flex ${compactRows ? 'h-8 w-8' : 'h-10 w-10'} shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-500`}>
                             <Music className="h-4 w-4" />
                           </div>
                         )}
@@ -311,7 +496,8 @@ export function Library() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3">
+                    {cols.tags && (
+                    <td className={`px-4 ${compactRows ? 'py-1.5' : 'py-3'}`}>
                       <div className="flex flex-wrap gap-1.5 max-w-sm">
                         {t.genres.slice(0, 3).map((g) => (
                           <span
@@ -350,8 +536,33 @@ export function Library() {
                         )}
                       </div>
                     </td>
+                    )}
 
-                    <td className="hidden sm:table-cell px-4 py-3">
+                    {cols.sonicDna && (
+                      <td className={`px-3 ${compactRows ? 'py-1.5' : 'py-3'} whitespace-nowrap`}>
+                        {t.bpm ? (
+                          <span
+                            title={`Valence: ${t.valence ?? '?'} · Arousal: ${t.arousal ?? '?'} · ${
+                              t.aiMeasured ? 'AI-Measured' : 'Estimated'
+                            }`}
+                            className="rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 font-mono text-[11px] text-purple-300"
+                          >
+                            {Math.round(t.bpm)} BPM{t.camelotKey ? ` · ${t.camelotKey}` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-600">—</span>
+                        )}
+                      </td>
+                    )}
+
+                    {cols.valenceArousal && (
+                      <td className={`px-3 ${compactRows ? 'py-1.5' : 'py-3'} whitespace-nowrap font-mono text-[11px] text-slate-300`}>
+                        V {t.valence ?? '—'} · E {t.arousal ?? '—'}
+                      </td>
+                    )}
+
+                    {cols.decadeOrigin && (
+                    <td className={`hidden sm:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'}`}>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {t.decade && (
                           <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs text-slate-300">
@@ -363,26 +574,27 @@ export function Library() {
                             {t.nationality}
                           </span>
                         )}
-                        {t.bpm && (
-                          <span
-                            title={`Valence: ${t.valence ?? '?'} · Arousal: ${t.arousal ?? '?'} · ${
-                              t.aiMeasured ? 'AI-Measured' : 'Estimated'
-                            }`}
-                            className="rounded-md border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 font-mono text-[10px] text-purple-300"
-                          >
-                            {Math.round(t.bpm)} BPM{t.camelotKey ? ` · ${t.camelotKey}` : ''}
-                          </span>
-                        )}
                       </div>
                     </td>
+                    )}
 
-                    <td className="hidden md:table-cell px-4 py-3 text-right font-mono text-xs text-emerald-300">
+                    {cols.plays && (
+                    <td className={`hidden md:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-xs text-emerald-300`}>
                       {t.playCount > 0 ? t.playCount : <span className="text-slate-600">0</span>}
                     </td>
+                    )}
 
-                    <td className="hidden md:table-cell px-4 py-3 text-right font-mono text-xs text-slate-400">
+                    {cols.addedAt && (
+                    <td className={`hidden lg:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-[11px] text-slate-400 whitespace-nowrap`}>
+                      {t.addedAt ? new Date(t.addedAt).toLocaleDateString() : '—'}
+                    </td>
+                    )}
+
+                    {cols.duration && (
+                    <td className={`hidden md:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-xs text-slate-400`}>
                       {formatDuration(t.durationMs)}
                     </td>
+                    )}
 
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">

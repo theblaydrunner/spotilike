@@ -109,6 +109,28 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
   let sumValence = 0;
   let sumArousal = 0;
   let aiMeasuredCount = 0;
+  let bpmMeasuredCount = 0;
+
+  const bpmBuckets: Record<string, number> = {
+    '<80 (Slow)': 0,
+    '80–100': 0,
+    '100–120': 0,
+    '120–140': 0,
+    '140+ (Fast)': 0,
+  };
+  const durationBuckets: Record<string, number> = {
+    '<2:30': 0,
+    '2:30–4:00': 0,
+    '4:00–6:00': 0,
+    '6:00+': 0,
+  };
+  const quadrants: Record<string, number> = {
+    'Euphoric & Hype': 0,
+    'Warm & Peaceful': 0,
+    'Melancholic & Deep': 0,
+    'Intense & Brooding': 0,
+  };
+  const unplayedByArtist = new Map<string, number>();
 
   for (const t of allTracks) {
     totalDurationMs += t.duration_ms || 0;
@@ -120,7 +142,29 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
     sumValence += dna.valence;
     sumArousal += dna.arousal;
     if ((t.enrichment_sources_json || '').includes('ai_dna')) aiMeasuredCount += 1;
+    if ((t.enrichment_sources_json || '').includes('deezer_bpm')) bpmMeasuredCount += 1;
     camelotKeys.set(dna.camelotKey, (camelotKeys.get(dna.camelotKey) || 0) + 1);
+
+    if (dna.bpm < 80) bpmBuckets['<80 (Slow)'] += 1;
+    else if (dna.bpm < 100) bpmBuckets['80–100'] += 1;
+    else if (dna.bpm < 120) bpmBuckets['100–120'] += 1;
+    else if (dna.bpm < 140) bpmBuckets['120–140'] += 1;
+    else bpmBuckets['140+ (Fast)'] += 1;
+
+    const durSec = (t.duration_ms || 0) / 1000;
+    if (durSec < 150) durationBuckets['<2:30'] += 1;
+    else if (durSec < 240) durationBuckets['2:30–4:00'] += 1;
+    else if (durSec < 360) durationBuckets['4:00–6:00'] += 1;
+    else durationBuckets['6:00+'] += 1;
+
+    if (dna.valence >= 0 && dna.arousal >= 0.5) quadrants['Euphoric & Hype'] += 1;
+    else if (dna.valence >= 0 && dna.arousal < 0.5) quadrants['Warm & Peaceful'] += 1;
+    else if (dna.valence < 0 && dna.arousal < 0.5) quadrants['Melancholic & Deep'] += 1;
+    else quadrants['Intense & Brooding'] += 1;
+
+    if ((t.play_count || 0) === 0 && t.primary_artist) {
+      unplayedByArtist.set(t.primary_artist, (unplayedByArtist.get(t.primary_artist) || 0) + 1);
+    }
 
     if (t.decade) decades.set(t.decade, (decades.get(t.decade) || 0) + 1);
     if (t.nationality) nationalities.set(t.nationality, (nationalities.get(t.nationality) || 0) + 1);
@@ -195,7 +239,12 @@ export function computeLibraryAnalytics(allTracks: TrackRecord[]) {
       avgValence: allTracks.length > 0 ? Math.round((sumValence / allTracks.length) * 100) / 100 : 0,
       avgArousal: allTracks.length > 0 ? Math.round((sumArousal / allTracks.length) * 100) / 100 : 0,
       aiMeasuredCount,
+      bpmMeasuredCount,
       topKeys: toSorted(camelotKeys, 8),
+      bpmDistribution: Object.entries(bpmBuckets).map(([label, count]) => ({ label, count })),
+      durationDistribution: Object.entries(durationBuckets).map(([label, count]) => ({ label, count })),
+      quadrantBreakdown: Object.entries(quadrants).map(([label, count]) => ({ label, count })),
+      topUnplayedArtists: toSorted(unplayedByArtist, 10),
     },
   };
 }
