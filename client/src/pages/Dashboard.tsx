@@ -182,13 +182,21 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
                         <div className="truncate text-xs text-slate-400">{t.primaryArtist}</div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      {t.genres.slice(0, 1).map((g) => (
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-w-[55%]">
+                      {t.genres.slice(0, 2).map((g) => (
                         <span
                           key={g}
                           className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
                         >
                           {g}
+                        </span>
+                      ))}
+                      {t.subgenres.slice(0, 1).map((sg) => (
+                        <span
+                          key={sg}
+                          className="hidden sm:inline-block rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-300"
+                        >
+                          {sg}
                         </span>
                       ))}
                       {t.moods.slice(0, 1).map((m) => (
@@ -197,6 +205,14 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
                           className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300"
                         >
                           {m}
+                        </span>
+                      ))}
+                      {t.vibes.slice(0, 2).map((v) => (
+                        <span
+                          key={v}
+                          className="hidden md:inline-block rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300"
+                        >
+                          {v}
                         </span>
                       ))}
                       {t.decade && (

@@ -49,14 +49,14 @@ function buildTaggingPrompt(tracks: AiTrackInput[]): string {
     )
     .join('\n');
 
-  return `You are a music metadata expert. Classify each track below into structured JSON.
+  return `You are an elite music curator and metadata expert. Classify each specific track below accurately (judge the actual song, not just the artist's average genre — e.g. a quiet ballad by a rock artist is Chill/Moody, NOT High Energy).
 Return ONLY a valid JSON array (no markdown fences, no commentary) where each element has:
 {
   "id": "<exact track id>",
   "genres": ["1 to 3 genres chosen primarily from: ${CORE_GENRES.join(', ')}"],
-  "subgenres": ["0 to 3 specific subgenres e.g. Thrash Metal, Synthpop, Boom Bap"],
-  "moods": ["1 to 2 moods chosen ONLY from: ${CORE_MOODS.join(', ')}"],
-  "vibes": ["1 to 3 concise vibe/activity tags e.g. Late Night Drive, Gym PR, Focus, Nostalgic, Road Trip"],
+  "subgenres": ["1 to 3 specific subgenres e.g. Heartland Rock, Folk Rock, Baroque Pop, Thrash Metal, Synthwave, Boom Bap, Dream Pop"],
+  "moods": ["1 to 2 accurate moods chosen ONLY from: ${CORE_MOODS.join(', ')}"],
+  "vibes": ["2 to 4 bespoke, evocative vibe/scenario tags e.g. Late Night Drive, Rainy Window, Campfire, Heartbreak, Golden Hour, Road Trip, Workout PR, Nostalgic, Cinematic, Coffee Shop, Main Character, Protest Anthem, Slow Burn"],
   "nationality": "<artist nationality demonym e.g. American, British, Australian, Swedish, Japanese, or null if unsure>"
 }
 

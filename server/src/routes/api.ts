@@ -77,6 +77,7 @@ import {
   getEnrichmentProgress,
   getEnrichmentSettings,
   requestStopEnrichment,
+  runAiDeepTagBatch,
   runEnrichmentBatch,
   runRepairUntaggedTracks,
 } from '../enrichment/pipeline.js';
@@ -290,6 +291,7 @@ apiRouter.get('/status', (req, res) => {
     enrichmentState: getEnrichmentProgress(),
     enrichmentSummary: {
       autoRun: enrichSettings.autoRun,
+      aiAutoTag: enrichSettings.aiAutoTag,
       musicbrainzEnabled: enrichSettings.musicbrainzEnabled,
       itunesEnabled: enrichSettings.itunesEnabled,
       hasLastfmKey: Boolean(enrichSettings.lastfmApiKey),
@@ -317,6 +319,7 @@ apiRouter.get('/settings', (req, res) => {
     syncIntervalMinutes: getSyncIntervalMinutes(),
     setupCompleted: all.setup_completed === 'true',
     enrichmentAutoRun: enrich.autoRun,
+    aiAutoTag: enrich.aiAutoTag,
     musicbrainzEnabled: enrich.musicbrainzEnabled,
     itunesEnabled: enrich.itunesEnabled,
     hasLastfmApiKey: Boolean(enrich.lastfmApiKey),
@@ -337,6 +340,7 @@ apiRouter.put('/settings', (req, res) => {
     syncIntervalMinutes?: number;
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
+    aiAutoTag?: boolean;
     musicbrainzEnabled?: boolean;
     itunesEnabled?: boolean;
     lastfmApiKey?: string;
@@ -371,6 +375,9 @@ apiRouter.put('/settings', (req, res) => {
 
   if (typeof body.enrichmentAutoRun === 'boolean') {
     setSetting('enrichment_auto_run', body.enrichmentAutoRun ? 'true' : 'false');
+  }
+  if (typeof body.aiAutoTag === 'boolean') {
+    setSetting('ai_auto_tag', body.aiAutoTag ? 'true' : 'false');
   }
   if (typeof body.musicbrainzEnabled === 'boolean') {
     setSetting('musicbrainz_enabled', body.musicbrainzEnabled ? 'true' : 'false');
@@ -569,6 +576,31 @@ apiRouter.post('/enrichment/repair-empty', async (_req, res) => {
       error: err instanceof Error ? err.message : 'Repair untagged tracks failed.',
     });
   }
+});
+
+apiRouter.post('/enrichment/ai-tag', (req, res) => {
+  if (getEnrichmentProgress().running) {
+    res.status(409).json({
+      error: 'Enrichment is already running.',
+      enrichmentState: getEnrichmentProgress(),
+    });
+    return;
+  }
+  const settings = getEnrichmentSettings();
+  if (settings.ai.provider === 'none') {
+    res.status(400).json({
+      error: 'Configure an AI provider (e.g. Google Gemini) in Settings first.',
+    });
+    return;
+  }
+  const limit = Number(req.body?.limit || 100);
+
+  runAiDeepTagBatch({ limit }).catch((err) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[enrichment] AI deep-tag batch failed: ${msg}`);
+  });
+
+  res.status(202).json({ ok: true, enrichmentState: getEnrichmentProgress() });
 });
 
 apiRouter.post('/enrichment/test-lastfm', async (req, res) => {

@@ -306,13 +306,21 @@ export function Library() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5 max-w-xs">
+                      <div className="flex flex-wrap gap-1.5 max-w-sm">
                         {t.genres.slice(0, 3).map((g) => (
                           <span
                             key={g}
                             className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
                           >
                             {g}
+                          </span>
+                        ))}
+                        {t.subgenres.slice(0, 2).map((sg) => (
+                          <span
+                            key={sg}
+                            className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-300"
+                          >
+                            {sg}
                           </span>
                         ))}
                         {t.moods.slice(0, 2).map((m) => (
@@ -323,7 +331,7 @@ export function Library() {
                             {m}
                           </span>
                         ))}
-                        {t.vibes.slice(0, 2).map((v) => (
+                        {t.vibes.slice(0, 3).map((v) => (
                           <span
                             key={v}
                             className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"

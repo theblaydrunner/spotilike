@@ -56,8 +56,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
 
   // Enrichment state
   const [enrichmentAutoRun, setEnrichmentAutoRun] = useState(true);
+  const [aiAutoTag, setAiAutoTag] = useState(true);
   const [musicbrainzEnabled, setMusicbrainzEnabled] = useState(true);
   const [itunesEnabled, setItunesEnabled] = useState(true);
+  const [aiTagNotice, setAiTagNotice] = useState<string | null>(null);
   const [passcodeEnabled, setPasscodeEnabled] = useState(false);
   const [newPasscode, setNewPasscode] = useState('');
   const [passcodeNotice, setPasscodeNotice] = useState<string | null>(null);
@@ -102,6 +104,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       setRedirectUri(s.redirectUri);
       setSyncInterval(s.syncIntervalMinutes);
       setEnrichmentAutoRun(s.enrichmentAutoRun);
+      setAiAutoTag(s.aiAutoTag ?? true);
       setMusicbrainzEnabled(s.musicbrainzEnabled);
       setItunesEnabled(s.itunesEnabled);
       setPasscodeEnabled(s.passcodeEnabled);
@@ -152,6 +155,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
     e.preventDefault();
     await api.saveSettings({
       enrichmentAutoRun,
+      aiAutoTag,
       musicbrainzEnabled,
       itunesEnabled,
       lastfmApiKey: lastfmApiKey || undefined,
@@ -820,6 +824,90 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   />
                 </div>
               )}
+            </div>
+          )}
+
+          {aiProvider !== 'none' && (
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-3 cursor-pointer">
+              <div>
+                <div className="text-xs font-semibold text-white">
+                  Auto-Use AI Tags on New Likes
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  When ON, newly synced songs automatically get bespoke AI subgenres, accurate
+                  moods &amp; vibes (added once per track). Turn OFF to only invoke AI tagging
+                  manually below while keeping Gemini active for AI Prompt Studio &amp; Infusion.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={aiAutoTag}
+                onChange={(e) => setAiAutoTag(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+            </label>
+          )}
+
+          {aiProvider !== 'none' && (
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    Manual Bespoke AI Deep Tagging (One-Time Per Track)
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    AI-tagged:{' '}
+                    <strong className="text-amber-300">
+                      {(status?.stats.aiTaggedTracks ?? 0).toLocaleString()} /{' '}
+                      {totalTracks.toLocaleString()}
+                    </strong>{' '}
+                    tracks • Batches 25 songs per call &amp; skips already AI-tagged songs to save
+                    tokens.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: 'Tag Next 50', limit: 50 },
+                    { label: 'Tag Next 200', limit: 200 },
+                    {
+                      label: `Tag All Remaining (${Math.max(
+                        0,
+                        totalTracks - (status?.stats.aiTaggedTracks ?? 0)
+                      )})`,
+                      limit: 5000,
+                    },
+                  ].map((btn) => (
+                    <button
+                      key={btn.limit}
+                      type="button"
+                      disabled={
+                        enrichRunning ||
+                        totalTracks === 0 ||
+                        (status?.stats.aiTaggedTracks ?? 0) >= totalTracks
+                      }
+                      onClick={async () => {
+                        setAiTagNotice(null);
+                        try {
+                          await api.triggerAiDeepTag(btn.limit);
+                          setAiTagNotice(
+                            `Started AI Deep Tagging (${btn.label}) — watch live progress above!`
+                          );
+                          await refreshStatus();
+                        } catch (err) {
+                          setAiTagNotice(
+                            err instanceof Error ? err.message : 'Failed to start AI Deep Tagging'
+                          );
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {aiTagNotice && <div className="text-[11px] text-amber-300">{aiTagNotice}</div>}
             </div>
           )}
 

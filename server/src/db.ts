@@ -605,6 +605,7 @@ export function getRecentSyncLogs(limit = 15, db = getDb()): SyncLogRecord[] {
 export function getLibraryStats(db = getDb()): {
   totalTracks: number;
   enrichedTracks: number;
+  aiTaggedTracks: number;
   pendingEnrichment: number;
   decadesCount: number;
   newestAddedAt: string | null;
@@ -615,6 +616,7 @@ export function getLibraryStats(db = getDb()): {
       `SELECT
         COUNT(*) AS totalTracks,
         SUM(CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enrichedTracks,
+        SUM(CASE WHEN enrichment_sources_json LIKE '%ai:%' THEN 1 ELSE 0 END) AS aiTaggedTracks,
         SUM(CASE WHEN enriched_at IS NULL AND manual_override = 0 THEN 1 ELSE 0 END) AS pendingEnrichment,
         COUNT(DISTINCT decade) AS decadesCount,
         MAX(added_at) AS newestAddedAt,
@@ -624,6 +626,7 @@ export function getLibraryStats(db = getDb()): {
     .get() as {
     totalTracks: number;
     enrichedTracks: number | null;
+    aiTaggedTracks: number | null;
     pendingEnrichment: number | null;
     decadesCount: number;
     newestAddedAt: string | null;
@@ -632,6 +635,7 @@ export function getLibraryStats(db = getDb()): {
   return {
     totalTracks: row.totalTracks || 0,
     enrichedTracks: row.enrichedTracks || 0,
+    aiTaggedTracks: row.aiTaggedTracks || 0,
     pendingEnrichment: row.pendingEnrichment || 0,
     decadesCount: row.decadesCount || 0,
     newestAddedAt: row.newestAddedAt || null,

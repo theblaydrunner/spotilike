@@ -20,6 +20,7 @@ import { inferMoodsFromGenresAndSubgenres, uniqueStrings } from './taxonomy.js';
 
 export interface EnrichmentSettings {
   autoRun: boolean;
+  aiAutoTag: boolean;
   musicbrainzEnabled: boolean;
   itunesEnabled: boolean;
   lastfmApiKey: string;
@@ -67,6 +68,7 @@ export function getEnrichmentSettings(): EnrichmentSettings {
   }
   return {
     autoRun: all.enrichment_auto_run !== 'false',
+    aiAutoTag: all.ai_auto_tag !== 'false',
     musicbrainzEnabled: all.musicbrainz_enabled !== 'false',
     itunesEnabled: all.itunes_enabled !== 'false',
     lastfmApiKey: (all.lastfm_api_key || '').trim(),
@@ -79,16 +81,20 @@ export function getEnrichmentSettings(): EnrichmentSettings {
   };
 }
 
-async function enrichTrackCollection(tracks: TrackRecord[], settings: EnrichmentSettings): Promise<void> {
+async function enrichTrackCollection(
+  tracks: TrackRecord[],
+  settings: EnrichmentSettings,
+  forceAi = false
+): Promise<void> {
   // Process in chunks of 15 so AI batching stays fast & compact
   const chunkSize = 15;
   for (let i = 0; i < tracks.length; i += chunkSize) {
     if (stopRequested) break;
     const chunk = tracks.slice(i, i + chunkSize);
 
-    // Optional AI batch call for the whole chunk
+    // Optional AI batch call for the whole chunk (only when AI auto-tag is enabled or explicitly forced)
     let aiMap = new Map<string, AiTrackTagOutput>();
-    if (settings.ai.provider !== 'none') {
+    if (settings.ai.provider !== 'none' && (settings.aiAutoTag || forceAi)) {
       try {
         aiMap = await tagTracksWithAi(
           settings.ai,
@@ -157,12 +163,14 @@ async function enrichTrackCollection(tracks: TrackRecord[], settings: Enrichment
         }
       }
 
-      // 3. Optional AI batch output
+      // 3. Optional AI batch output (track-specific AI moods take priority over generic genre fallbacks)
       const aiTag = aiMap.get(track.id);
       if (aiTag) {
         genres.push(...aiTag.genres);
         subgenres.push(...aiTag.subgenres);
-        moods.push(...aiTag.moods);
+        if (aiTag.moods.length > 0) {
+          moods.splice(0, moods.length, ...aiTag.moods);
+        }
         vibes.push(...aiTag.vibes);
         if (!nationality && aiTag.nationality) {
           nationality = aiTag.nationality;
@@ -176,7 +184,7 @@ async function enrichTrackCollection(tracks: TrackRecord[], settings: Enrichment
         moods: uniqueStrings(moods, 4),
         vibes: uniqueStrings(vibes, 6),
         nationality,
-        sources: uniqueStrings(sources, 5),
+        sources: uniqueStrings(sources, 6),
         error: trackError,
       });
 
@@ -228,8 +236,104 @@ export async function enrichSingleTrackById(trackId: string): Promise<TrackRecor
   if (!track) return null;
 
   const settings = getEnrichmentSettings();
-  await enrichTrackCollection([track], settings);
+  await enrichTrackCollection([track], settings, true);
   return getTrackById(trackId);
+}
+
+/**
+ * One-time bespoke AI Deep Tagging: only targets tracks that have NOT yet been AI-tagged
+ * (no `ai:` entry in enrichment_sources_json), batched 25 tracks per LLM call to minimize tokens.
+ * Replaces generic genre-inferred moods with accurate song-level moods, and adds bespoke subgenres & vibes.
+ */
+export async function runAiDeepTagBatch(options?: {
+  limit?: number;
+}): Promise<{ processed: number; totalTarget: number }> {
+  if (progress.running) {
+    throw new Error('Enrichment is already running.');
+  }
+
+  const settings = getEnrichmentSettings();
+  if (settings.ai.provider === 'none') {
+    throw new Error('Configure an AI provider (e.g. Google Gemini) in Settings first.');
+  }
+
+  const limit = Math.min(5000, Math.max(1, options?.limit ?? 100));
+  const candidates = getAllTracks()
+    .filter((t) => {
+      if (t.manual_override === 1) return false;
+      const sources = JSON.parse(t.enrichment_sources_json || '[]') as string[];
+      return !sources.some((s) => s.startsWith('ai:'));
+    })
+    .slice(0, limit);
+
+  if (candidates.length === 0) {
+    return { processed: 0, totalTarget: 0 };
+  }
+
+  stopRequested = false;
+  progress.running = true;
+  progress.processed = 0;
+  progress.totalTarget = candidates.length;
+  progress.currentTrack = null;
+  progress.startedAt = new Date().toISOString();
+  progress.lastError = null;
+
+  try {
+    const chunkSize = 25;
+    for (let i = 0; i < candidates.length; i += chunkSize) {
+      if (stopRequested) break;
+      const chunk = candidates.slice(i, i + chunkSize);
+      progress.currentTrack = `AI tagging batch ${Math.floor(i / chunkSize) + 1} (${chunk[0].primary_artist} — ${chunk[0].name}...)`;
+
+      const aiMap = await tagTracksWithAi(
+        settings.ai,
+        chunk.map((t) => ({
+          id: t.id,
+          name: t.name,
+          artist: t.primary_artist,
+          album: t.album_name,
+          releaseYear: t.release_year,
+        }))
+      );
+
+      for (const track of chunk) {
+        if (stopRequested) break;
+        const aiTag = aiMap.get(track.id);
+        if (aiTag) {
+          const existingGenres = JSON.parse(track.genres_json || '[]') as string[];
+          const existingSubgenres = JSON.parse(track.subgenres_json || '[]') as string[];
+          const existingMoods = JSON.parse(track.moods_json || '[]') as string[];
+          const existingVibes = JSON.parse(track.vibes_json || '[]') as string[];
+          const existingSources = JSON.parse(track.enrichment_sources_json || '[]') as string[];
+
+          // AI moods replace generic genre-inferred moods for song-level accuracy
+          const nextMoods = aiTag.moods.length > 0 ? aiTag.moods : existingMoods;
+          const nextSources = existingSources.filter((s) => s !== 'mood_infer');
+          nextSources.push(`ai:${settings.ai.provider}`);
+
+          updateTrackEnrichment(track.id, {
+            genres: uniqueStrings([...aiTag.genres, ...existingGenres], 6),
+            subgenres: uniqueStrings([...aiTag.subgenres, ...existingSubgenres], 8),
+            moods: uniqueStrings(nextMoods, 4),
+            vibes: uniqueStrings([...aiTag.vibes, ...existingVibes], 6),
+            nationality: track.nationality || aiTag.nationality || null,
+            sources: uniqueStrings(nextSources, 6),
+            error: null,
+          });
+        }
+        progress.processed += 1;
+      }
+    }
+    return { processed: progress.processed, totalTarget: candidates.length };
+  } catch (err) {
+    progress.lastError = err instanceof Error ? err.message : String(err);
+    throw err;
+  } finally {
+    progress.running = false;
+    progress.currentTrack = null;
+    progress.lastFinishedAt = new Date().toISOString();
+    stopRequested = false;
+  }
 }
 
 /**

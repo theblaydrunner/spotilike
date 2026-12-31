@@ -327,6 +327,7 @@ export interface AppStatus {
   enrichmentState: EnrichmentState;
   enrichmentSummary: {
     autoRun: boolean;
+    aiAutoTag: boolean;
     musicbrainzEnabled: boolean;
     itunesEnabled: boolean;
     hasLastfmKey: boolean;
@@ -337,6 +338,7 @@ export interface AppStatus {
   stats: {
     totalTracks: number;
     enrichedTracks: number;
+    aiTaggedTracks?: number;
     pendingEnrichment: number;
     decadesCount: number;
     newestAddedAt: string | null;
@@ -355,6 +357,7 @@ export interface SettingsPayload {
   syncIntervalMinutes: number;
   setupCompleted: boolean;
   enrichmentAutoRun: boolean;
+  aiAutoTag: boolean;
   musicbrainzEnabled: boolean;
   itunesEnabled: boolean;
   hasLastfmApiKey: boolean;
@@ -428,6 +431,7 @@ export const api = {
     syncIntervalMinutes?: number;
     setupCompleted?: boolean;
     enrichmentAutoRun?: boolean;
+    aiAutoTag?: boolean;
     musicbrainzEnabled?: boolean;
     itunesEnabled?: boolean;
     lastfmApiKey?: string;
@@ -468,6 +472,11 @@ export const api = {
       queuedCount: number;
       enrichmentState: EnrichmentState;
     }>('/api/enrichment/repair-empty', { method: 'POST' }),
+  triggerAiDeepTag: (limit = 100) =>
+    request<{ ok: boolean; enrichmentState: EnrichmentState }>('/api/enrichment/ai-tag', {
+      method: 'POST',
+      body: JSON.stringify({ limit }),
+    }),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',
