@@ -25,6 +25,7 @@ export interface EnrichmentSettings {
   aiAutoTag: boolean;
   musicbrainzEnabled: boolean;
   itunesEnabled: boolean;
+  deezerBpmEnabled: boolean;
   lastfmApiKey: string;
   ai: AiProviderConfig;
 }
@@ -73,6 +74,7 @@ export function getEnrichmentSettings(): EnrichmentSettings {
     aiAutoTag: all.ai_auto_tag !== 'false',
     musicbrainzEnabled: all.musicbrainz_enabled !== 'false',
     itunesEnabled: all.itunes_enabled !== 'false',
+    deezerBpmEnabled: all.deezer_bpm_enabled !== 'false',
     lastfmApiKey: (all.lastfm_api_key || '').trim(),
     ai: {
       provider,
@@ -154,7 +156,7 @@ async function enrichTrackCollection(
 
       // 1c. Free measured BPM from Deezer (zero-key, works with or without AI)
       let measuredBpm: number | null = track.bpm ?? null;
-      if (!measuredBpm) {
+      if (settings.deezerBpmEnabled && !measuredBpm) {
         try {
           const dzBpm = await lookupDeezerBpm(track.primary_artist, track.name);
           if (dzBpm) {
@@ -394,14 +396,17 @@ export async function runAiDeepTagBatch(options?: {
  */
 export async function runFreeDeepSonicScan(options?: {
   limit?: number;
+  force?: boolean;
 }): Promise<{ processed: number; totalTarget: number }> {
   if (progress.running) {
     throw new Error('Enrichment is already running.');
   }
 
   const limit = Math.min(5000, Math.max(1, options?.limit ?? 100));
+  const force = Boolean(options?.force);
   const candidates = getAllTracks()
     .filter((t) => {
+      if (force) return true;
       const sources = JSON.parse(t.enrichment_sources_json || '[]') as string[];
       return !sources.includes('deezer_bpm');
     })

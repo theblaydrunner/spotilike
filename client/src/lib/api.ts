@@ -351,6 +351,7 @@ export interface AppStatus {
     aiAutoTag: boolean;
     musicbrainzEnabled: boolean;
     itunesEnabled: boolean;
+    deezerBpmEnabled?: boolean;
     hasLastfmKey: boolean;
     aiProvider: AiProviderType;
   };
@@ -389,6 +390,7 @@ export interface SettingsPayload {
   aiAutoTag: boolean;
   musicbrainzEnabled: boolean;
   itunesEnabled: boolean;
+  deezerBpmEnabled?: boolean;
   hasLastfmApiKey: boolean;
   passcodeEnabled: boolean;
   aiProvider: AiProviderType;
@@ -546,6 +548,7 @@ export const api = {
     aiAutoTag?: boolean;
     musicbrainzEnabled?: boolean;
     itunesEnabled?: boolean;
+    deezerBpmEnabled?: boolean;
     lastfmApiKey?: string;
     clearLastfmApiKey?: boolean;
     aiProvider?: AiProviderType;
@@ -589,10 +592,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ limit, force }),
     }),
-  triggerFreeDeepScan: (limit = 100) =>
+  triggerFreeDeepScan: (limit = 100, force = false) =>
     request<{ ok: boolean; enrichmentState: EnrichmentState }>('/api/enrichment/free-deep-scan', {
       method: 'POST',
-      body: JSON.stringify({ limit }),
+      body: JSON.stringify({ limit, force }),
     }),
   resetAiUsage: () =>
     request<{

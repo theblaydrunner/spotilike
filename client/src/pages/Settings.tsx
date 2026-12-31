@@ -8,6 +8,7 @@ import {
   Download,
   FlaskConical,
   HardDrive,
+  HelpCircle,
   LogOut,
   Palette,
   Play,
@@ -36,6 +37,37 @@ const DEFAULT_MODELS: Record<AiProviderType, string> = {
   openai_compatible: 'llama3.2',
 };
 
+function SettingTip({
+  text,
+  impact,
+}: {
+  text: string;
+  impact?: 'Recommended' | 'High Impact' | 'Optional' | 'Nice-to-Have';
+}) {
+  const badgeColor =
+    impact === 'Recommended'
+      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+      : impact === 'High Impact'
+      ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+      : 'border-slate-700 bg-slate-800/80 text-slate-400';
+
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {impact && (
+        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeColor}`}>
+          {impact}
+        </span>
+      )}
+      <span
+        title={text}
+        className="inline-flex items-center text-slate-500 hover:text-emerald-300 cursor-help"
+      >
+        <HelpCircle className="h-3.5 w-3.5" />
+      </span>
+    </span>
+  );
+}
+
 export function Settings({ status, refreshStatus }: SettingsProps) {
   const { theme, setTheme, navLayout, setNavLayout, sidebarWidth, setSidebarWidth } = useTheme();
   const [settingsTab, setSettingsTab] = useState<
@@ -59,8 +91,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [aiAutoTag, setAiAutoTag] = useState(true);
   const [musicbrainzEnabled, setMusicbrainzEnabled] = useState(true);
   const [itunesEnabled, setItunesEnabled] = useState(true);
+  const [deezerBpmEnabled, setDeezerBpmEnabled] = useState(true);
   const [aiTagNotice, setAiTagNotice] = useState<string | null>(null);
   const [forceAiRetag, setForceAiRetag] = useState(false);
+  const [forceFreeRescan, setForceFreeRescan] = useState(false);
   const [passcodeEnabled, setPasscodeEnabled] = useState(false);
   const [newPasscode, setNewPasscode] = useState('');
   const [passcodeNotice, setPasscodeNotice] = useState<string | null>(null);
@@ -108,6 +142,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       setAiAutoTag(s.aiAutoTag ?? true);
       setMusicbrainzEnabled(s.musicbrainzEnabled);
       setItunesEnabled(s.itunesEnabled);
+      setDeezerBpmEnabled(s.deezerBpmEnabled ?? true);
       setPasscodeEnabled(s.passcodeEnabled);
       setHasLastfmKey(s.hasLastfmApiKey);
       setAiProvider(s.aiProvider);
@@ -159,6 +194,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       aiAutoTag,
       musicbrainzEnabled,
       itunesEnabled,
+      deezerBpmEnabled,
       lastfmApiKey: lastfmApiKey || undefined,
       aiProvider,
       aiApiKey: aiApiKey || undefined,
@@ -590,237 +626,308 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       {settingsTab === 'enrichment' && (
       <form
         onSubmit={handleSaveEnrichment}
-        className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5"
+        className="space-y-5"
       >
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-              <Sparkles className="h-4 w-4 text-amber-400" />
-              Metadata Enrichment Pipeline
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Enriches tracks once and caches permanently in SQLite ({enrichedTracks}/{totalTracks}{' '}
-              tracks • {coveragePct}% coverage).
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {enrichRunning ? (
+        {/* Top Pipeline Status & Global Progress */}
+        <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-3">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                <Sparkles className="h-4 w-4 text-amber-400" />
+                Metadata Enrichment &amp; Sonic DNA
+                <SettingTip
+                  text="Spotilike enriches every liked track once and caches it permanently in SQLite. Works 100% free without AI, or plug in an AI provider for bespoke vibes and song-level Valence/Arousal/Key precision."
+                />
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Base coverage:{' '}
+                <strong className="text-white">
+                  {enrichedTracks.toLocaleString()}/{totalTracks.toLocaleString()} ({coveragePct}%)
+                </strong>{' '}
+                • Measured BPM:{' '}
+                <strong className="text-emerald-300">
+                  {(status?.stats.bpmMeasuredTracks ?? 0).toLocaleString()}
+                </strong>{' '}
+                • AI Deep-Tagged:{' '}
+                <strong className="text-amber-300">
+                  {(status?.stats.aiTaggedTracks ?? 0).toLocaleString()}
+                </strong>
+              </p>
+            </div>
+            {enrichRunning && (
               <button
                 type="button"
                 onClick={handleStopEnrichment}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer self-start sm:self-auto"
               >
                 <Square className="h-3 w-3 fill-current" />
                 Stop ({status?.enrichmentState.processed}/{status?.enrichmentState.totalTarget})
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await api.repairUntaggedTracks();
-                      await refreshStatus();
-                    } catch {
-                      // handled by status bar
-                    }
-                  }}
-                  disabled={totalTracks === 0}
-                  title="Inherits tags from same-artist tracks and re-scans untagged Remaster/feat. tracks"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Fix Untagged
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRunEnrichment}
-                  disabled={totalTracks === 0}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 cursor-pointer"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  Run Enrichment
-                </button>
-              </>
             )}
           </div>
-        </div>
 
-        {/* Live Progress Bar */}
-        {enrichRunning && status?.enrichmentState && (
-          <div className="rounded-xl border border-amber-500/20 bg-[#0B0E14] p-3 text-xs">
-            <div className="flex items-center justify-between text-slate-300">
-              <span className="truncate">
-                Enriching: <strong className="text-white">{status.enrichmentState.currentTrack || '...'}</strong>
-              </span>
-              <span className="font-mono text-amber-300">
-                {status.enrichmentState.processed}/{status.enrichmentState.totalTarget}
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className="h-full bg-amber-400 transition-all"
-                style={{
-                  width: `${
-                    status.enrichmentState.totalTarget > 0
-                      ? Math.round((status.enrichmentState.processed / status.enrichmentState.totalTarget) * 100)
-                      : 0
-                  }%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Free API toggles */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
-            <div>
-              <div className="text-xs font-semibold text-white">MusicBrainz (Free)</div>
-              <div className="text-[11px] text-slate-400">Nationality &amp; tags</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={musicbrainzEnabled}
-              onChange={(e) => setMusicbrainzEnabled(e.target.checked)}
-              className="h-4 w-4 accent-emerald-500"
-            />
-          </label>
-          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
-            <div>
-              <div className="text-xs font-semibold text-white">iTunes Genres (Free)</div>
-              <div className="text-[11px] text-slate-400">Zero-key primary genres</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={itunesEnabled}
-              onChange={(e) => setItunesEnabled(e.target.checked)}
-              className="h-4 w-4 accent-emerald-500"
-            />
-          </label>
-          <label className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
-            <div>
-              <div className="text-xs font-semibold text-white">Auto-Enrich</div>
-              <div className="text-[11px] text-slate-400">Runs after live syncs</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={enrichmentAutoRun}
-              onChange={(e) => setEnrichmentAutoRun(e.target.checked)}
-              className="h-4 w-4 accent-emerald-500"
-            />
-          </label>
-        </div>
-
-        {/* Free Deep Sonic Scan (No AI — 0 Tokens) */}
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-white">
-                Free Deep Sonic Scan (No AI • 0 Tokens)
+          {enrichRunning && status?.enrichmentState && (
+            <div className="rounded-xl border border-amber-500/20 bg-[#0B0E14] p-3 text-xs">
+              <div className="flex items-center justify-between text-slate-300">
+                <span className="truncate">
+                  Running:{' '}
+                  <strong className="text-white">
+                    {status.enrichmentState.currentTrack || '...'}
+                  </strong>
+                </span>
+                <span className="font-mono text-amber-300">
+                  {status.enrichmentState.processed}/{status.enrichmentState.totalTarget}
+                </span>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Measured BPM:{' '}
-                <strong className="text-emerald-300">
-                  {(status?.stats.bpmMeasuredTracks ?? 0).toLocaleString()} /{' '}
-                  {totalTracks.toLocaleString()}
-                </strong>{' '}
-                tracks • Pulls real studio BPM from Deezer&apos;s free API + refreshes Sonic DNA
-                without using any AI.
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { label: 'Scan Next 100 (Free)', limit: 100 },
-                {
-                  label: `Scan All Remaining (${Math.max(
-                    0,
-                    totalTracks - (status?.stats.bpmMeasuredTracks ?? 0)
-                  )})`,
-                  limit: 5000,
-                },
-              ].map((btn) => (
-                <button
-                  key={btn.limit}
-                  type="button"
-                  disabled={
-                    enrichRunning ||
-                    totalTracks === 0 ||
-                    (status?.stats.bpmMeasuredTracks ?? 0) >= totalTracks
-                  }
-                  onClick={async () => {
-                    setAiTagNotice(null);
-                    try {
-                      await api.triggerFreeDeepScan(btn.limit);
-                      setAiTagNotice(`Started ${btn.label} — watch live progress above!`);
-                      await refreshStatus();
-                    } catch (err) {
-                      setAiTagNotice(
-                        err instanceof Error ? err.message : 'Failed to start free deep scan'
-                      );
-                    }
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-amber-400 transition-all"
+                  style={{
+                    width: `${
+                      status.enrichmentState.totalTarget > 0
+                        ? Math.round(
+                            (status.enrichmentState.processed /
+                              status.enrichmentState.totalTarget) *
+                              100
+                          )
+                        : 0
+                    }%`,
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Last.fm */}
-        <div className="rounded-xl border border-slate-800/90 bg-[#0B0E14]/70 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs font-semibold text-white">Last.fm API (Optional • Free)</div>
-              <div className="text-[11px] text-slate-400">
-                Crowd-sourced track genres, subgenres & moods (also powers v0.5 similarity).
+                />
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleTestLastfm}
-              disabled={testingLastfm}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
-            >
-              <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-              {testingLastfm ? 'Testing...' : 'Test Last.fm'}
-            </button>
-          </div>
-          <input
-            type="password"
-            value={lastfmApiKey}
-            onChange={(e) => setLastfmApiKey(e.target.value)}
-            placeholder={hasLastfmKey ? '•••••••• (saved — leave blank to keep)' : 'Paste Last.fm API Key'}
-            className="w-full rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
-          />
-          {lastfmTest && (
-            <div className={`text-xs ${lastfmTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {lastfmTest.message}
+          )}
+
+          {aiTagNotice && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
+              {aiTagNotice}
             </div>
           )}
         </div>
 
-        {/* Pluggable AI / LLM Tagger */}
-        <div className="rounded-xl border border-slate-800/90 bg-[#0B0E14]/70 p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        {/* SECTION 1: FREE & AUTOMATIC ENRICHMENT (ZERO AI REQUIRED) */}
+        <div className="rounded-2xl border border-emerald-500/25 bg-[#131822] p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                <Cpu className="h-3.5 w-3.5 text-amber-400" />
-                AI / LLM Batch Tagger (Optional)
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
+                <span>1. Free &amp; Automatic Enrichment (No AI Required)</span>
+                <SettingTip
+                  impact="Recommended"
+                  text="Core zero-key sources that power Genres, Artist Nationalities (World Sound Map), and real studio BPM (Harmonic DJ Flow & BPM sorting) with zero API keys and zero AI tokens."
+                />
               </div>
-              <div className="text-[11px] text-slate-400">
-                Plug in Gemini, Claude, OpenAI, or Ollama/OpenRouter for rich moods & custom vibes.
+              <p className="mt-0.5 text-xs text-slate-400">
+                Runs completely free on every new liked song — no accounts or tokens needed.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api.repairUntaggedTracks();
+                    await refreshStatus();
+                  } catch {
+                    // handled by status bar
+                  }
+                }}
+                disabled={enrichRunning || totalTracks === 0}
+                title="What it does: Inherits genres from sibling tracks by the same artist and re-scans untagged Remaster/feat. tracks. When needed: Only if you notice tracks missing genre tags."
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Fix Untagged
+              </button>
+              <button
+                type="button"
+                onClick={handleRunEnrichment}
+                disabled={enrichRunning || totalTracks === 0}
+                title="What it does: Runs enabled free sources on any pending unenriched tracks right now. When needed: Automatic on sync, so only click if pending tracks remain."
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                Run Pending
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Clean Free Toggles (including Auto-Enrich & Auto Deezer BPM) */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  Auto-Enrich New Likes
+                  <SettingTip
+                    impact="Recommended"
+                    text="Purpose: Automatically enriches every new song you like on Spotify after live syncs. Needed? Yes — keeps your playlists, moods, and Sonic DNA up to date hands-free."
+                  />
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  Runs enabled free sources automatically after every sync.
+                </div>
               </div>
+              <input
+                type="checkbox"
+                checked={enrichmentAutoRun}
+                onChange={(e) => setEnrichmentAutoRun(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  Deezer Measured BPM (Auto)
+                  <SettingTip
+                    impact="Recommended"
+                    text="Purpose: Pulls real studio-measured BPM from Deezer's free public API on new likes (0 AI tokens). How it helps: Powers accurate BPM sorting, Sonic Octagon tempo, and DJ Harmonic Flow. Needed? Strongly recommended — big accuracy boost for free."
+                  />
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  Auto-fetches real tempo on new likes without using AI.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={deezerBpmEnabled}
+                onChange={(e) => setDeezerBpmEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  MusicBrainz Artist Origins
+                  <SettingTip
+                    impact="Recommended"
+                    text="Purpose: Resolves each artist's country/nationality and canonical tags (cached permanently per artist). How it helps: Powers Nationality playlists and the World Sound Map. Needed? Yes for global stats."
+                  />
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  Artist nationality &amp; canonical tags (cached per artist).
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={musicbrainzEnabled}
+                onChange={(e) => setMusicbrainzEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  iTunes Primary Genres
+                  <SettingTip
+                    impact="Recommended"
+                    text="Purpose: Queries Apple's free public catalog (stripping Remaster/feat. suffixes) for clean primary genres. How it helps: Ensures almost zero untagged songs even without AI. Needed? Yes — best free genre baseline."
+                  />
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  Clean zero-key primary genres with Remaster stripping.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={itunesEnabled}
+                onChange={(e) => setItunesEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+            </label>
+          </div>
+
+          {/* Manual Free Deep Sonic Scan (Parity with AI Deep Tagging!) */}
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  Manual Free Deep Sonic Scan (Backfill Existing Songs)
+                  <SettingTip
+                    text="Purpose: Backfills real studio-measured Deezer BPM + baseline Sonic DNA on older songs already in your library (0 AI tokens). Run once on your existing library; new likes are handled automatically when Deezer Measured BPM is enabled above."
+                  />
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Measured BPM:{' '}
+                  <strong className="text-emerald-300">
+                    {(status?.stats.bpmMeasuredTracks ?? 0).toLocaleString()} /{' '}
+                    {totalTracks.toLocaleString()}
+                  </strong>{' '}
+                  tracks • 100% free, skips already scanned tracks unless forced.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(() => {
+                  const freeRem = forceFreeRescan
+                    ? totalTracks
+                    : Math.max(0, totalTracks - (status?.stats.bpmMeasuredTracks ?? 0));
+                  return [
+                    { label: 'Scan Next 100', limit: 100 },
+                    { label: `Scan All (${freeRem})`, limit: 5000 },
+                  ].map((btn) => (
+                    <button
+                      key={btn.limit}
+                      type="button"
+                      disabled={enrichRunning || totalTracks === 0 || freeRem === 0}
+                      onClick={async () => {
+                        setAiTagNotice(null);
+                        try {
+                          await api.triggerFreeDeepScan(btn.limit, forceFreeRescan);
+                          setAiTagNotice(
+                            `Started Free Deep Sonic Scan (${btn.label}) — watch live progress above!`
+                          );
+                          await refreshStatus();
+                        } catch (err) {
+                          setAiTagNotice(
+                            err instanceof Error ? err.message : 'Failed to start free deep scan'
+                          );
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      {btn.label}
+                    </button>
+                  ));
+                })()}
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={forceFreeRescan}
+                onChange={(e) => setForceFreeRescan(e.target.checked)}
+                className="h-3.5 w-3.5 accent-emerald-400"
+              />
+              Force re-scan already measured tracks
+            </label>
+          </div>
+        </div>
+
+        {/* SECTION 2: OPTIONAL AI / LLM DEEP TAGGER */}
+        <div className="rounded-2xl border border-amber-500/25 bg-[#131822] p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
+                <Cpu className="h-4 w-4 text-amber-400" />
+                <span>2. AI / LLM Deep Tagging &amp; Curation</span>
+                <SettingTip
+                  impact="High Impact"
+                  text="Purpose: Uses Gemini, Claude, OpenAI, or local Ollama to generate song-accurate moods, specific subgenres, 2-4 bespoke vibes (e.g. Slow Burn, Late Night Drive), and song-level Valence/Arousal/Camelot Key — plus powers AI Prompt Studio & AI Infusion. Needed? Not required (Spotilike works fully without AI), but delivers a huge jump in playlist precision."
+                />
+              </div>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Optional upgrade — unlocks bespoke vibes, song-level mood accuracy, AI Prompt
+                Studio, and AI Infusion.
+              </p>
             </div>
             {aiProvider !== 'none' && (
               <button
                 type="button"
                 onClick={handleTestAi}
                 disabled={testingAi}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
               >
                 <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
                 {testingAi ? 'Testing...' : 'Test AI'}
@@ -834,7 +941,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
               <select
                 value={aiProvider}
                 onChange={(e) => handleProviderChange(e.target.value as AiProviderType)}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
               >
                 <option value="none">Disabled (Free APIs only)</option>
                 <option value="gemini">Google Gemini</option>
@@ -851,7 +958,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   value={aiModel}
                   onChange={(e) => setAiModel(e.target.value)}
                   placeholder={DEFAULT_MODELS[aiProvider]}
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>
             )}
@@ -868,7 +975,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   value={aiApiKey}
                   onChange={(e) => setAiApiKey(e.target.value)}
                   placeholder={hasAiKey ? '•••••••• (saved — leave blank to keep)' : 'Paste API Key'}
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>
               {aiProvider === 'openai_compatible' && (
@@ -879,7 +986,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                     value={aiBaseUrl}
                     onChange={(e) => setAiBaseUrl(e.target.value)}
                     placeholder="http://192.168.1.237:11434/v1"
-                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
                   />
                 </div>
               )}
@@ -887,22 +994,25 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           )}
 
           {aiProvider !== 'none' && (
-            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#131822] px-3.5 py-3 cursor-pointer">
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-3 cursor-pointer">
               <div>
-                <div className="text-xs font-semibold text-white">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                   Auto-Use AI Tags on New Likes
+                  <SettingTip
+                    impact="Optional"
+                    text="Purpose: Automatically AI-tags newly liked tracks once during sync. Turn OFF to spend 0 automatic tokens while keeping AI available for manual batch tagging, Prompt Studio, and Infusion."
+                  />
                 </div>
-                <div className="text-[11px] text-slate-400">
-                  When ON, newly synced songs automatically get bespoke AI subgenres, accurate
-                  moods &amp; vibes (added once per track). Turn OFF to only invoke AI tagging
-                  manually below while keeping Gemini active for AI Prompt Studio &amp; Infusion.
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  When OFF, zero AI tokens are spent automatically — invoke manual tagging below
+                  whenever you want.
                 </div>
               </div>
               <input
                 type="checkbox"
                 checked={aiAutoTag}
                 onChange={(e) => setAiAutoTag(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400"
               />
             </label>
           )}
@@ -911,17 +1021,19 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold text-white">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                     Manual Bespoke AI Deep Tagging (One-Time Per Track)
+                    <SettingTip
+                      text="Purpose: Batch-tags existing songs (25 tracks per single API call) with bespoke vibes, subgenres, accurate moods, and song-level Valence/Arousal/Camelot Key. Skips already AI-tagged tracks automatically to save tokens."
+                    />
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    AI-tagged:{' '}
+                    AI Sonic DNA:{' '}
                     <strong className="text-amber-300">
                       {(status?.stats.aiTaggedTracks ?? 0).toLocaleString()} /{' '}
                       {totalTracks.toLocaleString()}
                     </strong>{' '}
-                    tracks • Batches 25 songs per call &amp; skips already AI-tagged songs to save
-                    tokens.
+                    tracks • 25 songs per API call.
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1015,14 +1127,51 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   Reset Counter
                 </button>
               </div>
-
-              {aiTagNotice && <div className="text-[11px] text-amber-300">{aiTagNotice}</div>}
             </div>
           )}
 
           {aiTest && (
             <div className={`text-xs ${aiTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
               {aiTest.message}
+            </div>
+          )}
+        </div>
+
+        {/* SECTION 3: OPTIONAL COMMUNITY TAGS (LAST.FM) */}
+        <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
+                <span>3. Last.fm Community Tags &amp; Similarity</span>
+                <SettingTip
+                  impact="Nice-to-Have"
+                  text="Purpose: Adds crowd-sourced Last.fm track tags and unlocks Last.fm similarity in Discover. Needed? Optional — safe to skip if you already use AI or are happy with iTunes + MusicBrainz + Deezer."
+                />
+              </div>
+              <div className="text-xs text-slate-400">
+                Optional free API key for extra community subgenres &amp; Discover similarity.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleTestLastfm}
+              disabled={testingLastfm}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
+            >
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+              {testingLastfm ? 'Testing...' : 'Test Last.fm'}
+            </button>
+          </div>
+          <input
+            type="password"
+            value={lastfmApiKey}
+            onChange={(e) => setLastfmApiKey(e.target.value)}
+            placeholder={hasLastfmKey ? '•••••••• (saved — leave blank to keep)' : 'Paste Last.fm API Key (optional)'}
+            className="w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+          />
+          {lastfmTest && (
+            <div className={`text-xs ${lastfmTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {lastfmTest.message}
             </div>
           )}
         </div>
@@ -1090,8 +1239,12 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-slate-300">
-              Public URL Override (Optional)
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              Public URL Override
+              <SettingTip
+                impact="Optional"
+                text="Purpose: Only needed if you expose Spotilike behind an HTTPS reverse proxy (e.g. Nginx/Caddy/Cloudflare). Leave blank for normal LAN homelab usage."
+              />
             </label>
             <input
               type="url"
@@ -1102,8 +1255,12 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
               Live Sync Interval (Minutes)
+              <SettingTip
+                impact="Recommended"
+                text="Purpose: Controls how often Spotilike checks Spotify for newly liked or unliked songs and refreshes your live playlists. 10 minutes is the ideal balance."
+              />
             </label>
             <select
               value={syncInterval}
@@ -1144,6 +1301,10 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
             <h2 className="flex items-center gap-2 text-base font-semibold text-white">
               <Archive className="h-4 w-4 text-sky-400" />
               Full Backup &amp; Restore
+              <SettingTip
+                impact="Recommended"
+                text="Purpose: Creates a portable JSON snapshot of all tracks, AI tags, Sonic DNA, playlists, and overrides. Helpful before major edits or server migrations."
+              />
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
               Back up all synced Liked Songs, enriched tags, managed playlists, rules, filters, and

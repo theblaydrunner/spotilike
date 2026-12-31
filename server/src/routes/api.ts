@@ -308,6 +308,7 @@ apiRouter.get('/status', (req, res) => {
       aiAutoTag: enrichSettings.aiAutoTag,
       musicbrainzEnabled: enrichSettings.musicbrainzEnabled,
       itunesEnabled: enrichSettings.itunesEnabled,
+      deezerBpmEnabled: enrichSettings.deezerBpmEnabled,
       hasLastfmKey: Boolean(enrichSettings.lastfmApiKey),
       aiProvider: enrichSettings.ai.provider,
     },
@@ -337,6 +338,7 @@ apiRouter.get('/settings', (req, res) => {
     aiAutoTag: enrich.aiAutoTag,
     musicbrainzEnabled: enrich.musicbrainzEnabled,
     itunesEnabled: enrich.itunesEnabled,
+    deezerBpmEnabled: enrich.deezerBpmEnabled,
     hasLastfmApiKey: Boolean(enrich.lastfmApiKey),
     passcodeEnabled: isPasscodeEnabled(),
     aiProvider: enrich.ai.provider,
@@ -358,6 +360,7 @@ apiRouter.put('/settings', (req, res) => {
     aiAutoTag?: boolean;
     musicbrainzEnabled?: boolean;
     itunesEnabled?: boolean;
+    deezerBpmEnabled?: boolean;
     lastfmApiKey?: string;
     clearLastfmApiKey?: boolean;
     aiProvider?: AiProviderType;
@@ -399,6 +402,9 @@ apiRouter.put('/settings', (req, res) => {
   }
   if (typeof body.itunesEnabled === 'boolean') {
     setSetting('itunes_enabled', body.itunesEnabled ? 'true' : 'false');
+  }
+  if (typeof body.deezerBpmEnabled === 'boolean') {
+    setSetting('deezer_bpm_enabled', body.deezerBpmEnabled ? 'true' : 'false');
   }
   if (body.clearLastfmApiKey) {
     setSetting('lastfm_api_key', '');
@@ -633,7 +639,8 @@ apiRouter.post('/enrichment/free-deep-scan', (req, res) => {
     return;
   }
   const limit = Number(req.body?.limit || 100);
-  runFreeDeepSonicScan({ limit }).catch((err) => {
+  const force = Boolean(req.body?.force);
+  runFreeDeepSonicScan({ limit, force }).catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[enrichment] Free BPM deep scan failed: ${msg}`);
   });
