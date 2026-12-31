@@ -284,7 +284,10 @@ export async function infuseManagedPlaylist(
     const seeds = (matched.length > 0 ? matched : allTracks).slice(0, 25);
     const aiNeeded = mode === 'ai' ? count + 8 : Math.ceil(count / 2) + 5;
     try {
-      const aiHits = await suggestTracksWithAi(enrichSettings.ai, seeds, aiNeeded, 50);
+      const aiHits = await suggestTracksWithAi(enrichSettings.ai, seeds, aiNeeded, 50, {
+        name: query || record.name,
+        description: record.description,
+      });
       for (const h of aiHits) {
         const fp = canonicalTrackFingerprint({ name: h.title, primary_artist: h.artist });
         const titleKey = fp.split('::')[0] || '';

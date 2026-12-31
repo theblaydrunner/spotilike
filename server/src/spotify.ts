@@ -430,6 +430,87 @@ export async function fetchPlaylistTrackIds(playlistId: string): Promise<Set<str
   return ids;
 }
 
+export interface SpotifyPlaylistTrackDetail {
+  id: string;
+  uri: string;
+  name: string;
+  artists: string[];
+  primaryArtist: string;
+  albumName: string;
+  albumImageUrl: string;
+  releaseYear: number | null;
+  durationMs: number;
+  externalUrl: string;
+  addedAt: string | null;
+}
+
+export async function fetchPlaylistTracksDetailed(
+  playlistId: string
+): Promise<SpotifyPlaylistTrackDetail[]> {
+  const results: SpotifyPlaylistTrackDetail[] = [];
+  const encodedId = encodeURIComponent(playlistId);
+  let nextUrl: string | null = `/playlists/${encodedId}/items?limit=100&additional_types=track`;
+
+  while (nextUrl) {
+    type RawTrack = {
+      id?: string | null;
+      uri?: string;
+      name?: string;
+      duration_ms?: number;
+      is_local?: boolean;
+      external_urls?: { spotify?: string };
+      artists?: Array<{ name?: string }>;
+      album?: {
+        name?: string;
+        release_date?: string;
+        images?: Array<{ url: string }>;
+      };
+    };
+    let page: {
+      items?: Array<{
+        added_at?: string;
+        item?: RawTrack | null;
+        track?: RawTrack | null;
+      }>;
+      next?: string | null;
+    };
+    try {
+      page = await spotifyFetch(nextUrl);
+    } catch (err) {
+      if (nextUrl.includes('/items') && err instanceof Error && /Spotify API 404/.test(err.message)) {
+        nextUrl = `/playlists/${encodedId}/tracks?limit=100`;
+        page = await spotifyFetch(nextUrl);
+      } else {
+        throw err;
+      }
+    }
+
+    for (const entry of page.items || []) {
+      const t = entry.item || entry.track;
+      if (!t || !t.id || t.is_local) continue;
+      const artists = (t.artists || []).map((a) => a.name || '').filter(Boolean);
+      const yearMatch = /^(\d{4})/.exec(t.album?.release_date || '');
+      results.push({
+        id: t.id,
+        uri: t.uri || `spotify:track:${t.id}`,
+        name: t.name || 'Unknown Track',
+        artists,
+        primaryArtist: artists[0] || 'Unknown Artist',
+        albumName: t.album?.name || '',
+        albumImageUrl: t.album?.images?.[0]?.url || '',
+        releaseYear: yearMatch ? Number(yearMatch[1]) : null,
+        durationMs: t.duration_ms || 0,
+        externalUrl: t.external_urls?.spotify || `https://open.spotify.com/track/${t.id}`,
+        addedAt: entry.added_at || null,
+      });
+    }
+
+    nextUrl = page.next || null;
+  }
+
+  return results;
+}
+
 export async function addTracksToSpotifyPlaylist(
   playlistId: string,
   uris: string[]

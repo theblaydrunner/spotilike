@@ -40,13 +40,32 @@ export async function suggestTracksWithAi(
   cfg: AiProviderConfig,
   seedTracks: TrackRecord[],
   count = 20,
-  minPopularity = 50
+  minPopularity = 50,
+  themeContext?: { name?: string; description?: string }
 ): Promise<AiTrackSuggestion[]> {
   if (cfg.provider === 'none') return [];
 
+  const parseArr = (j: string): string[] => {
+    try {
+      const a = JSON.parse(j || '[]');
+      return Array.isArray(a) ? a.map(String) : [];
+    } catch {
+      return [];
+    }
+  };
+
   const seeds = seedTracks
     .slice(0, 25)
-    .map((t) => `"${t.name}" by ${t.primary_artist} (${t.decade || 'unknown'})`)
+    .map((t) => {
+      const tags = [
+        ...parseArr(t.genres_json).slice(0, 2),
+        ...parseArr(t.subgenres_json).slice(0, 2),
+        ...parseArr(t.moods_json).slice(0, 1),
+        ...parseArr(t.vibes_json).slice(0, 2),
+      ].filter(Boolean);
+      const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+      return `"${t.name}" by ${t.primary_artist} (${t.decade || 'unknown'})${tagStr}`;
+    })
     .join('\n');
 
   const popularityNote =
@@ -56,7 +75,11 @@ export async function suggestTracksWithAi(
       ? 'Mix well-known favorites with respected fan favorites.'
       : 'Include deeper cuts and underrated gems alongside strong matches.';
 
-  const prompt = `You are an elite music curator. Based on these seed tracks from a user's Spotify playlist, recommend ${count} DIFFERENT songs they might love that are NOT already listed below.
+  const themeBlock = themeContext?.name
+    ? `\nPlaylist Theme: "${themeContext.name}"${themeContext.description ? ` — ${themeContext.description}` : ''}\nMatch BOTH the playlist theme AND the exact subgenres, moods, and bespoke vibes of the seed tracks below.`
+    : '';
+
+  const prompt = `You are an elite music curator. Based on these seed tracks and their AI-enriched genres, subgenres, moods, and bespoke vibes from a user's Spotify playlist, recommend ${count} DIFFERENT official studio tracks they might love that are NOT already listed below.${themeBlock}
 ${popularityNote}
 Return ONLY a JSON array of objects:
 [{"title": "Song Title", "artist": "Primary Artist", "reason": "Short 5-word vibe match"}]
@@ -77,9 +100,11 @@ export async function generateAiPlaylistConcepts(
     throw new Error('Configure an AI provider (Gemini, Claude, OpenAI, or Ollama) in Settings first.');
   }
 
-  // Summarize user's top genres, moods, decades, nationalities & sample artists
+  // Summarize user's top genres, subgenres, moods, bespoke vibes, decades & sample artists
   const genreCounts = new Map<string, number>();
+  const subgenreCounts = new Map<string, number>();
   const moodCounts = new Map<string, number>();
+  const vibeCounts = new Map<string, number>();
   const decadeCounts = new Map<string, number>();
   const artistCounts = new Map<string, number>();
 
@@ -89,8 +114,14 @@ export async function generateAiPlaylistConcepts(
     for (const g of JSON.parse(t.genres_json || '[]') as string[]) {
       genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
     }
+    for (const sg of JSON.parse(t.subgenres_json || '[]') as string[]) {
+      subgenreCounts.set(sg, (subgenreCounts.get(sg) || 0) + 1);
+    }
     for (const m of JSON.parse(t.moods_json || '[]') as string[]) {
       moodCounts.set(m, (moodCounts.get(m) || 0) + 1);
+    }
+    for (const v of JSON.parse(t.vibes_json || '[]') as string[]) {
+      vibeCounts.set(v, (vibeCounts.get(v) || 0) + 1);
     }
   }
 
@@ -105,7 +136,9 @@ export async function generateAiPlaylistConcepts(
 
 User library (${allTracks.length} liked songs):
 - Top Genres: ${top(genreCounts, 15) || 'Not yet enriched'}
+- Top Subgenres: ${top(subgenreCounts, 20) || 'None yet'}
 - Top Moods: ${top(moodCounts, 8) || 'Not yet enriched'}
+- Top Bespoke AI Vibes: ${top(vibeCounts, 25) || 'None yet'}
 - Top Decades: ${top(decadeCounts, 8) || 'Various'}
 - Top Artists: ${top(artistCounts, 20) || 'Various'}
 
@@ -118,7 +151,7 @@ Return ONLY a JSON array of ${conceptCount} objects with this exact shape:
     "groups": [
       {
         "conditions": [
-          {"field": "genre" | "mood" | "decade" | "nationality" | "artist", "value": "<exact value from user's top tags/decades/artists>"}
+          {"field": "genre" | "mood" | "vibe" | "decade" | "nationality" | "artist", "value": "<exact value from user's top tags/vibes/decades/artists>"}
         ]
       }
     ],
@@ -144,7 +177,9 @@ export async function generatePlaylistFromPrompt(
   }
 
   const genreCounts = new Map<string, number>();
+  const subgenreCounts = new Map<string, number>();
   const moodCounts = new Map<string, number>();
+  const vibeCounts = new Map<string, number>();
   const decadeCounts = new Map<string, number>();
   const artistCounts = new Map<string, number>();
 
@@ -154,8 +189,14 @@ export async function generatePlaylistFromPrompt(
     for (const g of JSON.parse(t.genres_json || '[]') as string[]) {
       genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
     }
+    for (const sg of JSON.parse(t.subgenres_json || '[]') as string[]) {
+      subgenreCounts.set(sg, (subgenreCounts.get(sg) || 0) + 1);
+    }
     for (const m of JSON.parse(t.moods_json || '[]') as string[]) {
       moodCounts.set(m, (moodCounts.get(m) || 0) + 1);
+    }
+    for (const v of JSON.parse(t.vibes_json || '[]') as string[]) {
+      vibeCounts.set(v, (vibeCounts.get(v) || 0) + 1);
     }
   }
 
@@ -171,11 +212,13 @@ export async function generatePlaylistFromPrompt(
 
 Build a playlist rule that matches songs from THIS user's actual library (${allTracks.length} tracks):
 - Available Genres: ${top(genreCounts, 20) || 'Rock, Pop, Electronic, Hip Hop, Indie'}
+- Available Subgenres: ${top(subgenreCounts, 25) || 'None yet'}
 - Available Moods: ${top(moodCounts, 8) || 'Chill, Upbeat, Moody, High Energy, Party, Beats'}
+- Available Bespoke AI Vibes: ${top(vibeCounts, 30) || 'None yet'}
 - Available Decades: ${top(decadeCounts, 8) || '1980s, 1990s, 2000s, 2010s, 2020s'}
 - Top Artists: ${top(artistCounts, 30) || 'Various'}
 
-Use OR-of-AND rule groups so the playlist has strong, cohesive matches from their library (use exact genre/mood/decade/artist names from the lists above).
+Use OR-of-AND rule groups so the playlist has strong, cohesive matches from their library (use exact genre/subgenre/mood/vibe/decade/artist names from the lists above; you may use field "vibe" for bespoke vibes and "genre" for genres or subgenres).
 Return ONLY a JSON array containing 1 object with this exact shape:
 [
   {

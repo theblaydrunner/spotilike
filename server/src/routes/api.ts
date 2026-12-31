@@ -94,6 +94,7 @@ import {
   type PlaylistRule,
 } from '../rules/engine.js';
 import {
+  canonicalTrackFingerprint,
   normalizeArtistSimple,
   type PlaylistCurationFilters,
 } from '../rules/filters.js';
@@ -139,9 +140,11 @@ import {
   consumeOAuthState,
   createSpotifyPlaylist,
   exchangeCodeForTokens,
+  fetchPlaylistTracksDetailed,
   fetchUserSpotifyPlaylists,
   getSpotifyCredentials,
   removeTracksFromLikedSongs,
+  removeTracksFromSpotifyPlaylist,
   resolveRedirectInfo,
   saveTracksToLikedSongs,
   unfollowSpotifyPlaylist,
@@ -1985,4 +1988,164 @@ apiRouter.get('/visual/crate', (req, res) => {
   const limit = Math.min(400, Math.max(20, Number(req.query.limit || 220)));
   const allTracks = getAllTracks();
   res.json({ albums: buildVinylCrateData(allTracks, limit) });
+});
+
+// --- Spotify-Style Managed Playlist Inspector (v2.3.0) ---
+
+apiRouter.get('/playlists/:id/tracks', async (req, res) => {
+  const existing = getManagedPlaylistById(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  const spotifyIds = JSON.parse(existing.spotify_playlist_ids_json || '[]') as string[];
+  const targetSpotifyId = spotifyIds[0];
+  if (!targetSpotifyId) {
+    res.json({
+      playlist: formatManagedPlaylist(existing),
+      tracks: [],
+      totalCount: 0,
+      newCount: 0,
+      likedCount: 0,
+    });
+    return;
+  }
+
+  try {
+    const remoteTracks = await fetchPlaylistTracksDetailed(targetSpotifyId);
+    const localTracks = getAllTracks();
+    const localById = new Map<string, TrackRecord>();
+    const localByFp = new Map<string, TrackRecord>();
+    for (const lt of localTracks) {
+      localById.set(lt.id, lt);
+      localByFp.set(canonicalTrackFingerprint(lt), lt);
+    }
+
+    let newCount = 0;
+    let likedCount = 0;
+    const items = remoteTracks.map((rt, idx) => {
+      const fp = canonicalTrackFingerprint({ name: rt.name, primary_artist: rt.primaryArtist });
+      const local = localById.get(rt.id) || localByFp.get(fp) || null;
+      const inMasterList = Boolean(local);
+      if (inMasterList) likedCount += 1;
+      else newCount += 1;
+
+      return {
+        position: idx + 1,
+        id: rt.id,
+        uri: rt.uri,
+        name: rt.name,
+        artists: rt.artists,
+        primaryArtist: rt.primaryArtist,
+        albumName: rt.albumName,
+        albumImageUrl: rt.albumImageUrl,
+        releaseYear: rt.releaseYear,
+        durationMs: rt.durationMs,
+        externalUrl: rt.externalUrl,
+        addedAt: rt.addedAt,
+        inMasterList,
+        localTrackId: local?.id || null,
+        genres: local ? (JSON.parse(local.genres_json || '[]') as string[]) : [],
+        subgenres: local ? (JSON.parse(local.subgenres_json || '[]') as string[]) : [],
+        moods: local ? (JSON.parse(local.moods_json || '[]') as string[]) : [],
+        vibes: local ? (JSON.parse(local.vibes_json || '[]') as string[]) : [],
+        playCount: local?.play_count || 0,
+      };
+    });
+
+    res.json({
+      playlist: formatManagedPlaylist(existing),
+      tracks: items,
+      totalCount: items.length,
+      newCount,
+      likedCount,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to load Spotify playlist tracks.',
+    });
+  }
+});
+
+apiRouter.post('/playlists/:id/tracks/master-list', async (req, res) => {
+  const action = req.body?.action === 'unlike' ? 'unlike' : 'like';
+  const trackIds = Array.isArray(req.body?.trackIds)
+    ? (req.body.trackIds as unknown[]).map(String).filter(Boolean)
+    : [];
+
+  if (trackIds.length === 0) {
+    res.status(400).json({ error: 'Select at least one track.' });
+    return;
+  }
+  if (!getSpotifyAuth()) {
+    res.status(400).json({ error: 'Spotify is not connected.' });
+    return;
+  }
+
+  try {
+    if (action === 'like') {
+      await saveTracksToLikedSongs(trackIds);
+      // Background incremental sync imports new likes, auto-enriches them (incl. AI tags if enabled), and updates ALL live playlists!
+      if (!getLiveSyncState().running) {
+        runLikedSongsSync('incremental').catch((err) => {
+          console.error('[inspector] post-like sync failed:', err);
+        });
+      }
+      res.json({
+        ok: true,
+        action: 'like',
+        count: trackIds.length,
+        message: `Added ${trackIds.length} track${trackIds.length === 1 ? '' : 's'} to your Liked Songs Master List — syncing, enriching & updating all live playlists!`,
+      });
+    } else {
+      await removeTracksFromLikedSongs(trackIds);
+      const db = getDb();
+      const delTrack = db.prepare('DELETE FROM tracks WHERE id = ?');
+      const delOverride = db.prepare('DELETE FROM playlist_track_overrides WHERE track_id = ?');
+      for (const tid of trackIds) {
+        delTrack.run(tid);
+        delOverride.run(tid);
+      }
+      syncAllEnabledPlaylists('live').catch((err) => {
+        console.error('[inspector] post-unlike playlist sync failed:', err);
+      });
+      res.json({
+        ok: true,
+        action: 'unlike',
+        count: trackIds.length,
+        message: `Removed ${trackIds.length} track${trackIds.length === 1 ? '' : 's'} from your Liked Songs Master List and updating live playlists!`,
+      });
+    }
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Master list update failed.',
+    });
+  }
+});
+
+apiRouter.post('/playlists/:id/tracks/remove', async (req, res) => {
+  const existing = getManagedPlaylistById(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Managed playlist not found.' });
+    return;
+  }
+  const uris = Array.isArray(req.body?.uris)
+    ? (req.body.uris as unknown[]).map(String).filter(Boolean)
+    : [];
+  const spotifyIds = JSON.parse(existing.spotify_playlist_ids_json || '[]') as string[];
+  const targetSpotifyId = spotifyIds[0];
+
+  if (!targetSpotifyId || uris.length === 0) {
+    res.status(400).json({ error: 'Playlist or tracks missing.' });
+    return;
+  }
+
+  try {
+    await removeTracksFromSpotifyPlaylist(targetSpotifyId, uris);
+    res.json({ ok: true, removedCount: uris.length });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to remove tracks from playlist.',
+    });
+  }
 });

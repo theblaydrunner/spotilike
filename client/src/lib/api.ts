@@ -443,6 +443,28 @@ export interface VinylAlbumEntry {
   }>;
 }
 
+export interface PlaylistInspectorTrack {
+  position: number;
+  id: string;
+  uri: string;
+  name: string;
+  artists: string[];
+  primaryArtist: string;
+  albumName: string;
+  albumImageUrl: string;
+  releaseYear: number | null;
+  durationMs: number;
+  externalUrl: string;
+  addedAt: string | null;
+  inMasterList: boolean;
+  localTrackId: string | null;
+  genres: string[];
+  subgenres: string[];
+  moods: string[];
+  vibes: string[];
+  playCount: number;
+}
+
 export interface LibraryResponse {
   total: number;
   page: number;
@@ -543,6 +565,28 @@ export const api = {
     request<{ totalWithOrigin: number; regions: WorldRegionStat[] }>('/api/visual/world'),
   getVisualCrate: (limit = 220) =>
     request<{ albums: VinylAlbumEntry[] }>(`/api/visual/crate?limit=${limit}`),
+  getManagedPlaylistTracks: (playlistId: string) =>
+    request<{
+      playlist: ManagedPlaylist;
+      tracks: PlaylistInspectorTrack[];
+      totalCount: number;
+      newCount: number;
+      likedCount: number;
+    }>(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`),
+  updateMasterListFromPlaylist: (
+    playlistId: string,
+    action: 'like' | 'unlike',
+    trackIds: string[]
+  ) =>
+    request<{ ok: boolean; action: 'like' | 'unlike'; count: number; message: string }>(
+      `/api/playlists/${encodeURIComponent(playlistId)}/tracks/master-list`,
+      { method: 'POST', body: JSON.stringify({ action, trackIds }) }
+    ),
+  removeTracksFromManagedPlaylist: (playlistId: string, uris: string[]) =>
+    request<{ ok: boolean; removedCount: number }>(
+      `/api/playlists/${encodeURIComponent(playlistId)}/tracks/remove`,
+      { method: 'POST', body: JSON.stringify({ uris }) }
+    ),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',
