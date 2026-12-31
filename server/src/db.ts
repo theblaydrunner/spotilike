@@ -41,6 +41,10 @@ export interface TrackRecord {
   manual_override: number;
   play_count: number;
   last_played_at: string | null;
+  valence?: number | null;
+  arousal?: number | null;
+  bpm?: number | null;
+  musical_key?: string | null;
 }
 
 export interface ArtistCacheRecord {
@@ -347,6 +351,10 @@ export function initSchema(db: DatabaseSync): void {
   ensureColumn(db, 'tracks', 'manual_override', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'tracks', 'play_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'tracks', 'last_played_at', 'TEXT');
+  ensureColumn(db, 'tracks', 'valence', 'REAL');
+  ensureColumn(db, 'tracks', 'arousal', 'REAL');
+  ensureColumn(db, 'tracks', 'bpm', 'REAL');
+  ensureColumn(db, 'tracks', 'musical_key', 'TEXT');
   ensureColumn(db, 'managed_playlists', 'filters_json', "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(db, 'managed_playlists', 'folder', "TEXT NOT NULL DEFAULT ''");
 }
@@ -515,6 +523,10 @@ export function updateTrackEnrichment(
     sources: string[];
     error?: string | null;
     manualOverride?: boolean;
+    valence?: number | null;
+    arousal?: number | null;
+    bpm?: number | null;
+    musicalKey?: string | null;
   },
   db = getDb()
 ): void {
@@ -528,7 +540,11 @@ export function updateTrackEnrichment(
          enrichment_sources_json = ?,
          enrichment_error = ?,
          enriched_at = datetime('now'),
-         manual_override = CASE WHEN ? = 1 THEN 1 ELSE manual_override END
+         manual_override = CASE WHEN ? = 1 THEN 1 ELSE manual_override END,
+         valence = COALESCE(?, valence),
+         arousal = COALESCE(?, arousal),
+         bpm = COALESCE(?, bpm),
+         musical_key = COALESCE(?, musical_key)
      WHERE id = ?`
   ).run(
     JSON.stringify(payload.genres),
@@ -539,6 +555,10 @@ export function updateTrackEnrichment(
     JSON.stringify(payload.sources),
     payload.error ?? null,
     payload.manualOverride ? 1 : 0,
+    payload.valence ?? null,
+    payload.arousal ?? null,
+    payload.bpm ?? null,
+    payload.musicalKey ?? null,
     id
   );
 }

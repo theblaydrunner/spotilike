@@ -186,6 +186,10 @@ async function enrichTrackCollection(
         nationality,
         sources: uniqueStrings(sources, 6),
         error: trackError,
+        valence: aiTag?.valence ?? null,
+        arousal: aiTag?.arousal ?? null,
+        bpm: aiTag?.bpm ?? null,
+        musicalKey: aiTag?.camelotKey ?? null,
       });
 
       progress.processed += 1;
@@ -319,6 +323,10 @@ export async function runAiDeepTagBatch(options?: {
             nationality: track.nationality || aiTag.nationality || null,
             sources: uniqueStrings(nextSources, 6),
             error: null,
+            valence: aiTag.valence ?? null,
+            arousal: aiTag.arousal ?? null,
+            bpm: aiTag.bpm ?? null,
+            musicalKey: aiTag.camelotKey ?? null,
           });
         }
         progress.processed += 1;

@@ -25,6 +25,10 @@ export interface AiTrackTagOutput {
   moods: string[];
   vibes: string[];
   nationality: string | null;
+  valence?: number | null;
+  arousal?: number | null;
+  bpm?: number | null;
+  camelotKey?: string | null;
 }
 
 export function getDefaultModelForProvider(provider: AiProviderType): string {
@@ -50,7 +54,7 @@ function buildTaggingPrompt(tracks: AiTrackInput[]): string {
     )
     .join('\n');
 
-  return `You are an elite music curator and metadata expert. Classify each specific track below accurately (judge the actual song, not just the artist's average genre — e.g. a quiet ballad by a rock artist is Chill/Moody, NOT High Energy).
+  return `You are an elite music curator and MIR (Music Information Retrieval) expert. Classify each specific track below accurately (judge the actual song, not just the artist's average genre — e.g. a quiet ballad by a rock artist has low arousal and Chill/Moody mood, NOT High Energy).
 Return ONLY a valid JSON array (no markdown fences, no commentary) where each element has:
 {
   "id": "<exact track id>",
@@ -58,7 +62,11 @@ Return ONLY a valid JSON array (no markdown fences, no commentary) where each el
   "subgenres": ["1 to 3 specific subgenres e.g. Heartland Rock, Folk Rock, Baroque Pop, Thrash Metal, Synthwave, Boom Bap, Dream Pop"],
   "moods": ["1 to 2 accurate moods chosen ONLY from: ${CORE_MOODS.join(', ')}"],
   "vibes": ["2 to 4 bespoke, evocative vibe/scenario tags e.g. Late Night Drive, Rainy Window, Campfire, Heartbreak, Golden Hour, Road Trip, Workout PR, Nostalgic, Cinematic, Coffee Shop, Main Character, Protest Anthem, Slow Burn"],
-  "nationality": "<artist nationality demonym e.g. American, British, Australian, Swedish, Japanese, or null if unsure>"
+  "nationality": "<artist nationality demonym e.g. American, British, Australian, Swedish, Japanese, or null if unsure>",
+  "valence": <number -1.0 (dark/sad/angry) to +1.0 (warm/joyful/euphoric)>,
+  "arousal": <number 0.0 (calm/ambient) to 1.0 (intense/explosive)>,
+  "bpm": <estimated integer tempo in BPM e.g. 95, 124, 155>,
+  "camelotKey": "<Camelot Wheel key 1A-12B e.g. 8A, 11B, or null if unsure>"
 }
 
 Tracks:
@@ -94,6 +102,22 @@ export function parseAiJsonArray(rawText: string): AiTrackTagOutput[] {
       nationality:
         typeof item.nationality === 'string' && item.nationality.trim() && item.nationality.toLowerCase() !== 'null'
           ? item.nationality.trim()
+          : null,
+      valence:
+        typeof item.valence === 'number' && Number.isFinite(item.valence)
+          ? Math.max(-1, Math.min(1, item.valence))
+          : null,
+      arousal:
+        typeof item.arousal === 'number' && Number.isFinite(item.arousal)
+          ? Math.max(0, Math.min(1, item.arousal))
+          : null,
+      bpm:
+        typeof item.bpm === 'number' && Number.isFinite(item.bpm) && item.bpm >= 45 && item.bpm <= 220
+          ? Math.round(item.bpm)
+          : null,
+      camelotKey:
+        typeof item.camelotKey === 'string' && item.camelotKey.trim() && item.camelotKey.toLowerCase() !== 'null'
+          ? item.camelotKey.trim().toUpperCase()
           : null,
     }))
     .filter((item) => item.id.length > 0);

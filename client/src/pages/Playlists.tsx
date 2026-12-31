@@ -34,6 +34,7 @@ import {
   api,
   type AiPlaylistConcept,
   type AppStatus,
+  type CurationStrategy,
   type LibraryTrack,
   type ManagedPlaylist,
   type PlaylistPreset,
@@ -102,9 +103,10 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     rule: PlaylistPreset['rule'];
     filters?: PlaylistPreset['filters'];
     cadence: PlaylistPreset['cadence'];
-    maxTracks: number; // 0 = unlimited
+    maxTracks: number; // 0 = unlimited (all matches)
     maxPerArtist: number; // 0 = no cap
     minPopularity: number; // 0 = all cuts
+    curationStrategy: CurationStrategy;
     alsoInfuseCount: number; // 0 = don't sprinkle, else 5/10/15 (when library >= target)
     autoFillSource: 'both' | 'ai' | 'dna' | 'none'; // how to fill gap when target > library
     availableMatches: number;
@@ -128,6 +130,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       maxTracks: defaultCap || 50,
       maxPerArtist: preset.filters?.maxTracksPerArtist ?? 3,
       minPopularity: preset.filters?.minPopularity ?? 0,
+      curationStrategy: preset.filters?.curationStrategy ?? 'hybrid',
       alsoInfuseCount: 0,
       autoFillSource: aiReady ? 'both' : 'dna',
       availableMatches: preset.matchCount,
@@ -148,6 +151,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       maxTracks: Math.min(50, Math.max(20, concept.localMatchCount || 40)),
       maxPerArtist: 3,
       minPopularity: 0,
+      curationStrategy: 'hybrid',
       alsoInfuseCount: 0,
       autoFillSource: aiReady ? 'both' : 'dna',
       availableMatches: concept.localMatchCount,
@@ -170,6 +174,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           maxTracks: createDraft.maxTracks > 0 ? createDraft.maxTracks : null,
           maxTracksPerArtist: createDraft.maxPerArtist > 0 ? createDraft.maxPerArtist : null,
           minPopularity: createDraft.minPopularity > 0 ? createDraft.minPopularity : null,
+          curationStrategy: createDraft.curationStrategy,
           sortMode:
             createDraft.maxTracks > 0 && createDraft.maxTracks <= 40
               ? 'best_fit'
@@ -1088,13 +1093,22 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-sm font-semibold text-white">{preset.name}</h3>
                     <span
+                      title={
+                        preset.matchCount > 80 &&
+                        ['yolo', 'routines', 'places', 'scenarios', 'vibes'].includes(preset.section)
+                          ? `${preset.matchCount} broad library matches — fine-tune exact target size on Create`
+                          : `${preset.matchCount} matching tracks in your library`
+                      }
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         preset.matchCount > 0
                           ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                           : 'bg-slate-800 text-slate-500'
                       }`}
                     >
-                      {preset.matchCount} songs
+                      {preset.matchCount > 80 &&
+                      ['yolo', 'routines', 'places', 'scenarios', 'vibes'].includes(preset.section)
+                        ? `50 curated · ${preset.matchCount} pool`
+                        : `${preset.matchCount} songs`}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">{preset.description}</p>
@@ -1313,86 +1327,179 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 </div>
               </div>
 
-              {/* Track Count & Strictness Slider */}
-              <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-4 space-y-2.5">
+              {/* Track Count & Strictness Slider (Left = Ultra-Strict 15, Right = All Matches) */}
+              {(() => {
+                const sliderMax = Math.max(150, createDraft.availableMatches);
+                const sliderVal =
+                  createDraft.maxTracks === 0 ? sliderMax : Math.min(sliderMax, createDraft.maxTracks);
+                const isAllMatches =
+                  createDraft.maxTracks === 0 ||
+                  (createDraft.availableMatches > 0 &&
+                    createDraft.maxTracks >= createDraft.availableMatches &&
+                    sliderVal >= sliderMax);
+                return (
+                  <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-200">
+                        Target Size &amp; Selectivity
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-400">
+                        {isAllMatches
+                          ? `All Matches (${createDraft.availableMatches})`
+                          : `${createDraft.maxTracks} tracks`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={sliderMax}
+                      step={5}
+                      value={sliderVal}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setCreateDraft({
+                          ...createDraft,
+                          maxTracks: v >= sliderMax && createDraft.availableMatches >= 150 ? 0 : v,
+                        });
+                      }}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                    />
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500">
+                        Left = Stricter Elite Fits • Right = Wider Pool
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          !isAllMatches && createDraft.maxTracks <= 25
+                            ? 'text-rose-400'
+                            : !isAllMatches && createDraft.maxTracks <= 55
+                            ? 'text-amber-300'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {isAllMatches
+                          ? `Full Pool (All ${createDraft.availableMatches})`
+                          : createDraft.maxTracks <= 25
+                          ? 'Ultra-Strict (Top Elite Fits Only)'
+                          : createDraft.maxTracks <= 55
+                          ? 'Strict (High-Confidence Sweet Spot)'
+                          : createDraft.maxTracks <= 110
+                          ? 'Balanced'
+                          : 'Wide Selection'}
+                      </span>
+                    </div>
+                    {/* Quick Preset Chips */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {[
+                        { label: '25 Elite', val: 25 },
+                        { label: '50 Sweet Spot', val: 50 },
+                        { label: '100 Wide', val: 100 },
+                        {
+                          label: `All (${createDraft.availableMatches})`,
+                          val: 0,
+                        },
+                      ].map((chip) => {
+                        const active =
+                          chip.val === 0
+                            ? isAllMatches
+                            : !isAllMatches && createDraft.maxTracks === chip.val;
+                        return (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() =>
+                              setCreateDraft({ ...createDraft, maxTracks: chip.val })
+                            }
+                            className={`rounded-lg px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                              active
+                                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                                : 'border border-slate-800 bg-[#131822] text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {chip.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {createDraft.maxTracks > 0 &&
+                      createDraft.maxTracks > createDraft.availableMatches && (
+                        <div
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                            createDraft.autoFillSource === 'none'
+                              ? 'border-slate-700 bg-slate-800/60 text-slate-300'
+                              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          }`}
+                        >
+                          {createDraft.autoFillSource === 'none' ? (
+                            <>
+                              Your library has <strong>{createDraft.availableMatches}</strong>{' '}
+                              matches — playlist will stay <strong>Liked Songs only</strong>.
+                            </>
+                          ) : (
+                            <>
+                              Your library has <strong>{createDraft.availableMatches}</strong>{' '}
+                              matches — Spotilike will fill the{' '}
+                              <strong>
+                                +
+                                {Math.min(
+                                  30,
+                                  createDraft.maxTracks - createDraft.availableMatches
+                                )}{' '}
+                                track gap
+                              </strong>{' '}
+                              with{' '}
+                              <strong>
+                                {createDraft.autoFillSource === 'both'
+                                  ? 'AI + Public DNA'
+                                  : createDraft.autoFillSource === 'ai'
+                                  ? 'AI Curator'
+                                  : 'Public Playlist DNA'}
+                              </strong>
+                              .
+                            </>
+                          )}
+                        </div>
+                      )}
+                  </div>
+                );
+              })()}
+
+              {/* Scientific Curation & Sequencing Strategy Selector */}
+              <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-200">
-                    Target Size &amp; Selectivity
+                    Curation &amp; Sequencing Strategy
                   </span>
-                  <span className="font-mono font-semibold text-emerald-400">
-                    {createDraft.maxTracks === 0
-                      ? `All Matches (${createDraft.availableMatches})`
-                      : `${createDraft.maxTracks} tracks`}
+                  <span className="text-[10px] text-emerald-400 font-semibold">
+                    MIR Science Engine
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={150}
-                  step={5}
-                  value={createDraft.maxTracks}
+                <select
+                  value={createDraft.curationStrategy}
                   onChange={(e) =>
-                    setCreateDraft({ ...createDraft, maxTracks: Number(e.target.value) })
+                    setCreateDraft({
+                      ...createDraft,
+                      curationStrategy: e.target.value as CurationStrategy,
+                    })
                   }
-                  className="w-full accent-emerald-500 cursor-pointer"
-                />
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500">0 = Unlimited • Lower = More Critical</span>
-                  <span
-                    className={`font-semibold ${
-                      createDraft.maxTracks > 0 && createDraft.maxTracks <= 25
-                        ? 'text-rose-400'
-                        : createDraft.maxTracks > 0 && createDraft.maxTracks <= 50
-                        ? 'text-amber-300'
-                        : 'text-emerald-400'
-                    }`}
-                  >
-                    {createDraft.maxTracks === 0
-                      ? 'Broad (All Matching Tracks)'
-                      : createDraft.maxTracks <= 25
-                      ? 'Ultra-Strict (Top Elite Fits Only)'
-                      : createDraft.maxTracks <= 50
-                      ? 'Strict (High-Confidence Fits)'
-                      : createDraft.maxTracks <= 90
-                      ? 'Balanced'
-                      : 'Wide Selection'}
-                  </span>
-                </div>
-                {createDraft.maxTracks > 0 &&
-                  createDraft.maxTracks > createDraft.availableMatches && (
-                    <div
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
-                        createDraft.autoFillSource === 'none'
-                          ? 'border-slate-700 bg-slate-800/60 text-slate-300'
-                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      }`}
-                    >
-                      {createDraft.autoFillSource === 'none' ? (
-                        <>
-                          Your library has <strong>{createDraft.availableMatches}</strong> matches —
-                          playlist will stay <strong>Liked Songs only</strong>.
-                        </>
-                      ) : (
-                        <>
-                          Your library has <strong>{createDraft.availableMatches}</strong> matches —
-                          Spotilike will fill the{' '}
-                          <strong>
-                            +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)}{' '}
-                            track gap
-                          </strong>{' '}
-                          with{' '}
-                          <strong>
-                            {createDraft.autoFillSource === 'both'
-                              ? 'AI + Public DNA'
-                              : createDraft.autoFillSource === 'ai'
-                              ? 'AI Curator'
-                              : 'Public Playlist DNA'}
-                          </strong>
-                          .
-                        </>
-                      )}
-                    </div>
-                  )}
+                  className="w-full rounded-lg border border-slate-800 bg-[#131822] px-2.5 py-2 text-xs text-slate-200"
+                >
+                  <option value="hybrid">
+                    All-In-One Hybrid (Recommended — Tags + MMR Diversity + Harmonic DJ Flow)
+                  </option>
+                  <option value="harmonic_dj">
+                    DJ Harmonic &amp; BPM Flow (Camelot Wheel Key + Smooth Tempo Transitions)
+                  </option>
+                  <option value="mmr_diverse">
+                    RecSys MMR Balanced Diversity (Prevents Sound/Artist Clustering)
+                  </option>
+                  <option value="iso_arc">
+                    ISO Emotional Arc (Warmup → Peak Energy → Graceful Cooldown)
+                  </option>
+                  <option value="tags_strict">
+                    Strict Tag &amp; Vibe Rank Only (Classic Best-Fit Order)
+                  </option>
+                </select>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">

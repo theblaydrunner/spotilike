@@ -24,7 +24,11 @@ export type ComboConditionField =
   | 'liked_year'
   | 'vibe'
   | 'min_plays'
-  | 'max_plays';
+  | 'max_plays'
+  | 'min_valence'
+  | 'max_valence'
+  | 'min_arousal'
+  | 'max_arousal';
 
 export interface ComboCondition {
   field: ComboConditionField;
@@ -50,6 +54,13 @@ export type PlaylistSortMode =
   | 'energy_ramp'
   | 'energy_bell';
 
+export type CurationStrategy =
+  | 'hybrid'
+  | 'tags_strict'
+  | 'mmr_diverse'
+  | 'harmonic_dj'
+  | 'iso_arc';
+
 export interface PlaylistCurationFilters {
   dedupAlternateVersions?: boolean;
   dedupPreference?: 'officialness' | 'most_played';
@@ -61,6 +72,7 @@ export interface PlaylistCurationFilters {
   minPopularity?: number | null;
   maxTracks?: number | null;
   sortMode?: PlaylistSortMode;
+  curationStrategy?: CurationStrategy;
   autoInfuseEnabled?: boolean;
   autoInfuseCount?: number;
   autoInfuseMinNewLikes?: number;
@@ -443,6 +455,22 @@ export interface VinylAlbumEntry {
   }>;
 }
 
+export interface MoodRadarPoint {
+  id: string;
+  name: string;
+  artist: string;
+  albumImageUrl: string;
+  year: number | null;
+  valence: number;
+  arousal: number;
+  bpm: number;
+  camelotKey: string;
+  aiMeasured: boolean;
+  genres: string[];
+  moods: string[];
+  vibes: string[];
+}
+
 export interface PlaylistInspectorTrack {
   position: number;
   id: string;
@@ -565,6 +593,8 @@ export const api = {
     request<{ totalWithOrigin: number; regions: WorldRegionStat[] }>('/api/visual/world'),
   getVisualCrate: (limit = 220) =>
     request<{ albums: VinylAlbumEntry[] }>(`/api/visual/crate?limit=${limit}`),
+  getVisualMoodRadar: () =>
+    request<{ total: number; points: MoodRadarPoint[] }>('/api/visual/mood-radar'),
   getManagedPlaylistTracks: (playlistId: string) =>
     request<{
       playlist: ManagedPlaylist;

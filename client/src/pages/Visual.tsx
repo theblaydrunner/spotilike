@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Brain as BrainIcon, Disc3, Globe, Sparkles } from 'lucide-react';
+import { Brain as BrainIcon, Compass, Disc3, Globe, Sparkles } from 'lucide-react';
 import { Brain } from './Brain';
+import { MoodRadar2D } from '../components/MoodRadar2D';
 import { VinylCrateWall } from '../components/VinylCrateWall';
 import { WorldSoundMap } from '../components/WorldSoundMap';
 
-type VisualTab = 'brain' | 'world' | 'vinyl';
+type VisualTab = 'brain' | 'mood_radar' | 'world' | 'vinyl';
 
 export function Visual() {
   const [tab, setTab] = useState<VisualTab>('brain');
@@ -18,8 +19,8 @@ export function Visual() {
             Visual Studio
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Explore your library as an interactive neural constellation, a neon world sound atlas,
-            or a color-sorted vinyl crate.
+            Explore your library as a neural constellation, Russell&apos;s 2D Mood Radar, a neon
+            world sound atlas, or a color-sorted vinyl crate.
           </p>
         </div>
 
@@ -27,6 +28,7 @@ export function Visual() {
           {(
             [
               { id: 'brain', label: 'Sonic Brain', icon: BrainIcon },
+              { id: 'mood_radar', label: '2D Mood Radar', icon: Compass },
               { id: 'world', label: 'World Sound Map', icon: Globe },
               { id: 'vinyl', label: 'Vinyl Crate & Wall', icon: Disc3 },
             ] as const
@@ -52,6 +54,7 @@ export function Visual() {
       </div>
 
       {tab === 'brain' && <Brain />}
+      {tab === 'mood_radar' && <MoodRadar2D />}
       {tab === 'world' && <WorldSoundMap />}
       {tab === 'vinyl' && <VinylCrateWall />}
     </div>

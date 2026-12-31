@@ -1,4 +1,5 @@
 import type { TrackRecord } from '../db.js';
+import { getTrackSonicDna } from '../enrichment/sonicDna.js';
 import {
   applyCurationFilters,
   estimateTrackEnergy,
@@ -36,7 +37,11 @@ export type ComboConditionField =
   | 'min_duration_sec'
   | 'max_duration_sec'
   | 'min_popularity'
-  | 'max_popularity';
+  | 'max_popularity'
+  | 'min_valence'
+  | 'max_valence'
+  | 'min_arousal'
+  | 'max_arousal';
 
 export interface ComboCondition {
   field: ComboConditionField;
@@ -225,6 +230,26 @@ function trackMatchesCondition(track: TrackRecord, cond: ComboCondition): boolea
     case 'max_popularity': {
       const pop = Number(val);
       matched = Number.isFinite(pop) && (track.popularity || 0) <= pop;
+      break;
+    }
+    case 'min_valence': {
+      const v = Number(val);
+      matched = Number.isFinite(v) && getTrackSonicDna(track).valence >= v;
+      break;
+    }
+    case 'max_valence': {
+      const v = Number(val);
+      matched = Number.isFinite(v) && getTrackSonicDna(track).valence <= v;
+      break;
+    }
+    case 'min_arousal': {
+      const a = Number(val);
+      matched = Number.isFinite(a) && getTrackSonicDna(track).arousal >= a;
+      break;
+    }
+    case 'max_arousal': {
+      const a = Number(val);
+      matched = Number.isFinite(a) && getTrackSonicDna(track).arousal <= a;
       break;
     }
   }

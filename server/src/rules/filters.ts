@@ -1,4 +1,10 @@
 import type { TrackRecord } from '../db.js';
+import {
+  applyMmrRerank,
+  sequenceHarmonicFlow,
+  sequenceIsoArc,
+  type CurationStrategy,
+} from '../enrichment/sonicDna.js';
 
 export type PlaylistSortMode =
   | 'best_fit'
@@ -25,6 +31,7 @@ export interface PlaylistCurationFilters {
   minPopularity?: number | null;
   maxTracks?: number | null;
   sortMode?: PlaylistSortMode;
+  curationStrategy?: CurationStrategy;
   // Smart Discovery Auto-Infusion settings (v1.9.1)
   autoInfuseEnabled?: boolean;
   autoInfuseCount?: number; // how many fresh unowned songs to infuse per trigger (default 10)
@@ -411,13 +418,30 @@ export function applyCurationFilters(
     current = capped;
   }
 
-  // 5. Optional total playlist size cap BEFORE flow sequencing so flow orders the top N best-fit tracks cleanly
-  if (filters.maxTracks && filters.maxTracks > 0 && current.length > filters.maxTracks) {
+  // 5. Optional total playlist size cap — apply MMR diversity re-ranking when hybrid or mmr_diverse strategy is active
+  const strategy = filters.curationStrategy || 'tags_strict';
+  if (
+    (strategy === 'hybrid' || strategy === 'mmr_diverse') &&
+    current.length > 3
+  ) {
+    const targetLimit =
+      filters.maxTracks && filters.maxTracks > 0 ? Math.floor(filters.maxTracks) : current.length;
+    current = applyMmrRerank(
+      current,
+      fitScore,
+      targetLimit,
+      strategy === 'mmr_diverse' ? 0.62 : 0.74
+    );
+  } else if (filters.maxTracks && filters.maxTracks > 0 && current.length > filters.maxTracks) {
     current = current.slice(0, Math.floor(filters.maxTracks));
   }
 
   // 6. Flow sequencing (run after artist cap & size cap)
-  if (sortMode === 'interleave_artists') {
+  if (strategy === 'harmonic_dj' || strategy === 'hybrid') {
+    current = sequenceHarmonicFlow(current);
+  } else if (strategy === 'iso_arc') {
+    current = sequenceIsoArc(current);
+  } else if (sortMode === 'interleave_artists') {
     current = interleaveByArtist(current);
   } else if (sortMode === 'smart_shuffle') {
     current = smartAntiFatigueShuffle(current);

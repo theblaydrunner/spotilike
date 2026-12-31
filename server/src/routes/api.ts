@@ -116,6 +116,7 @@ import {
   type BrainNodeKind,
 } from '../brain.js';
 import { buildVinylCrateData, buildWorldMapData } from '../visual.js';
+import { getTrackSonicDna } from '../enrichment/sonicDna.js';
 import {
   generateAiPlaylistConcepts,
   generatePlaylistFromPrompt,
@@ -1988,6 +1989,29 @@ apiRouter.get('/visual/crate', (req, res) => {
   const limit = Math.min(400, Math.max(20, Number(req.query.limit || 220)));
   const allTracks = getAllTracks();
   res.json({ albums: buildVinylCrateData(allTracks, limit) });
+});
+
+apiRouter.get('/visual/mood-radar', (_req, res) => {
+  const allTracks = getAllTracks();
+  const points = allTracks.map((t) => {
+    const dna = getTrackSonicDna(t);
+    return {
+      id: t.id,
+      name: t.name,
+      artist: t.primary_artist,
+      albumImageUrl: t.album_image_url,
+      year: t.release_year,
+      valence: dna.valence,
+      arousal: dna.arousal,
+      bpm: dna.bpm,
+      camelotKey: dna.camelotKey,
+      aiMeasured: t.valence !== null && t.valence !== undefined,
+      genres: JSON.parse(t.genres_json || '[]') as string[],
+      moods: JSON.parse(t.moods_json || '[]') as string[],
+      vibes: JSON.parse(t.vibes_json || '[]') as string[],
+    };
+  });
+  res.json({ total: points.length, points });
 });
 
 // --- Spotify-Style Managed Playlist Inspector (v2.3.0) ---
