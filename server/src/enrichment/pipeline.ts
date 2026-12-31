@@ -288,6 +288,7 @@ export async function enrichSingleTrackById(trackId: string): Promise<TrackRecor
  */
 export async function runAiDeepTagBatch(options?: {
   limit?: number;
+  force?: boolean;
 }): Promise<{ processed: number; totalTarget: number }> {
   if (progress.running) {
     throw new Error('Enrichment is already running.');
@@ -299,9 +300,11 @@ export async function runAiDeepTagBatch(options?: {
   }
 
   const limit = Math.min(5000, Math.max(1, options?.limit ?? 100));
+  const force = Boolean(options?.force);
   const candidates = getAllTracks()
     .filter((t) => {
       if (t.manual_override === 1) return false;
+      if (force) return true;
       const sources = JSON.parse(t.enrichment_sources_json || '[]') as string[];
       // Skip tracks that already have AI Sonic DNA (prevents re-tagging & saves tokens, while allowing pre-v2.4 tracks to upgrade once)
       return !sources.includes('ai_dna');
@@ -371,6 +374,76 @@ export async function runAiDeepTagBatch(options?: {
         }
         progress.processed += 1;
       }
+    }
+    return { processed: progress.processed, totalTarget: candidates.length };
+  } catch (err) {
+    progress.lastError = err instanceof Error ? err.message : String(err);
+    throw err;
+  } finally {
+    progress.running = false;
+    progress.currentTrack = null;
+    progress.lastFinishedAt = new Date().toISOString();
+    stopRequested = false;
+  }
+}
+
+/**
+ * Free (No-AI, 0 tokens) Deep Sonic Scan:
+ * Fetches real studio-measured BPM from Deezer's free public API and refreshes baseline
+ * Russell (Valence, Arousal) + Camelot Key coordinates without spending any AI tokens.
+ */
+export async function runFreeDeepSonicScan(options?: {
+  limit?: number;
+}): Promise<{ processed: number; totalTarget: number }> {
+  if (progress.running) {
+    throw new Error('Enrichment is already running.');
+  }
+
+  const limit = Math.min(5000, Math.max(1, options?.limit ?? 100));
+  const candidates = getAllTracks()
+    .filter((t) => {
+      const sources = JSON.parse(t.enrichment_sources_json || '[]') as string[];
+      return !sources.includes('deezer_bpm');
+    })
+    .slice(0, limit);
+
+  if (candidates.length === 0) {
+    return { processed: 0, totalTarget: 0 };
+  }
+
+  stopRequested = false;
+  progress.running = true;
+  progress.processed = 0;
+  progress.totalTarget = candidates.length;
+  progress.currentTrack = null;
+  progress.startedAt = new Date().toISOString();
+  progress.lastError = null;
+
+  try {
+    for (const track of candidates) {
+      if (stopRequested) break;
+      progress.currentTrack = `Free BPM scan: ${track.primary_artist} — ${track.name}`;
+
+      const dzBpm = await lookupDeezerBpm(track.primary_artist, track.name);
+      const existingSources = JSON.parse(track.enrichment_sources_json || '[]') as string[];
+      const nextSources = uniqueStrings([...existingSources, 'deezer_bpm'], 8);
+      const dna = getTrackSonicDna(track);
+
+      updateTrackEnrichment(track.id, {
+        genres: JSON.parse(track.genres_json || '[]') as string[],
+        subgenres: JSON.parse(track.subgenres_json || '[]') as string[],
+        moods: JSON.parse(track.moods_json || '[]') as string[],
+        vibes: JSON.parse(track.vibes_json || '[]') as string[],
+        nationality: track.nationality,
+        sources: nextSources,
+        error: null,
+        valence: track.valence ?? dna.valence,
+        arousal: track.arousal ?? dna.arousal,
+        bpm: dzBpm ?? track.bpm ?? dna.bpm,
+        musicalKey: track.musical_key ?? dna.camelotKey,
+      });
+
+      progress.processed += 1;
     }
     return { processed: progress.processed, totalTarget: candidates.length };
   } catch (err) {

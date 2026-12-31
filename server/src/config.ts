@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '2.5.2';
 
 export const config = {
   port: Number(process.env.PORT || 3000),

@@ -367,6 +367,7 @@ export interface AppStatus {
     totalTracks: number;
     enrichedTracks: number;
     aiTaggedTracks?: number;
+    bpmMeasuredTracks?: number;
     pendingEnrichment: number;
     decadesCount: number;
     newestAddedAt: string | null;
@@ -583,8 +584,13 @@ export const api = {
       queuedCount: number;
       enrichmentState: EnrichmentState;
     }>('/api/enrichment/repair-empty', { method: 'POST' }),
-  triggerAiDeepTag: (limit = 100) =>
+  triggerAiDeepTag: (limit = 100, force = false) =>
     request<{ ok: boolean; enrichmentState: EnrichmentState }>('/api/enrichment/ai-tag', {
+      method: 'POST',
+      body: JSON.stringify({ limit, force }),
+    }),
+  triggerFreeDeepScan: (limit = 100) =>
+    request<{ ok: boolean; enrichmentState: EnrichmentState }>('/api/enrichment/free-deep-scan', {
       method: 'POST',
       body: JSON.stringify({ limit }),
     }),

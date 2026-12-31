@@ -60,6 +60,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
   const [musicbrainzEnabled, setMusicbrainzEnabled] = useState(true);
   const [itunesEnabled, setItunesEnabled] = useState(true);
   const [aiTagNotice, setAiTagNotice] = useState<string | null>(null);
+  const [forceAiRetag, setForceAiRetag] = useState(false);
   const [passcodeEnabled, setPasscodeEnabled] = useState(false);
   const [newPasscode, setNewPasscode] = useState('');
   const [passcodeNotice, setPasscodeNotice] = useState<string | null>(null);
@@ -711,6 +712,64 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </label>
         </div>
 
+        {/* Free Deep Sonic Scan (No AI — 0 Tokens) */}
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-white">
+                Free Deep Sonic Scan (No AI • 0 Tokens)
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Measured BPM:{' '}
+                <strong className="text-emerald-300">
+                  {(status?.stats.bpmMeasuredTracks ?? 0).toLocaleString()} /{' '}
+                  {totalTracks.toLocaleString()}
+                </strong>{' '}
+                tracks • Pulls real studio BPM from Deezer&apos;s free API + refreshes Sonic DNA
+                without using any AI.
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: 'Scan Next 100 (Free)', limit: 100 },
+                {
+                  label: `Scan All Remaining (${Math.max(
+                    0,
+                    totalTracks - (status?.stats.bpmMeasuredTracks ?? 0)
+                  )})`,
+                  limit: 5000,
+                },
+              ].map((btn) => (
+                <button
+                  key={btn.limit}
+                  type="button"
+                  disabled={
+                    enrichRunning ||
+                    totalTracks === 0 ||
+                    (status?.stats.bpmMeasuredTracks ?? 0) >= totalTracks
+                  }
+                  onClick={async () => {
+                    setAiTagNotice(null);
+                    try {
+                      await api.triggerFreeDeepScan(btn.limit);
+                      setAiTagNotice(`Started ${btn.label} — watch live progress above!`);
+                      await refreshStatus();
+                    } catch (err) {
+                      setAiTagNotice(
+                        err instanceof Error ? err.message : 'Failed to start free deep scan'
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {/* Last.fm */}
         <div className="rounded-xl border border-slate-800/90 bg-[#0B0E14]/70 p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -867,10 +926,9 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(() => {
-                    const remaining = Math.max(
-                      0,
-                      totalTracks - (status?.stats.aiTaggedTracks ?? 0)
-                    );
+                    const remaining = forceAiRetag
+                      ? totalTracks
+                      : Math.max(0, totalTracks - (status?.stats.aiTaggedTracks ?? 0));
                     const formatEst = (n: number) => {
                       const actual = Math.min(n, remaining);
                       const calls = Math.max(1, Math.ceil(actual / 25));
@@ -894,7 +952,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                         onClick={async () => {
                           setAiTagNotice(null);
                           try {
-                            await api.triggerAiDeepTag(btn.limit);
+                            await api.triggerAiDeepTag(btn.limit, forceAiRetag);
                             setAiTagNotice(
                               `Started AI Deep Tagging (${btn.label}, ${btn.est}) — watch live progress above!`
                             );
@@ -919,6 +977,16 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   })()}
                 </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={forceAiRetag}
+                  onChange={(e) => setForceAiRetag(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-amber-400"
+                />
+                Force re-run on already AI-tagged tracks (uses extra tokens)
+              </label>
 
               {/* Real Provider-Agnostic AI Usage Counter */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/15 pt-2.5 text-[11px] text-slate-400">

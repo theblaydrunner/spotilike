@@ -81,6 +81,7 @@ import {
   requestStopEnrichment,
   runAiDeepTagBatch,
   runEnrichmentBatch,
+  runFreeDeepSonicScan,
   runRepairUntaggedTracks,
 } from '../enrichment/pipeline.js';
 import { uniqueStrings } from '../enrichment/taxonomy.js';
@@ -613,12 +614,29 @@ apiRouter.post('/enrichment/ai-tag', (req, res) => {
     return;
   }
   const limit = Number(req.body?.limit || 100);
+  const force = Boolean(req.body?.force);
 
-  runAiDeepTagBatch({ limit }).catch((err) => {
+  runAiDeepTagBatch({ limit, force }).catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[enrichment] AI deep-tag batch failed: ${msg}`);
   });
 
+  res.status(202).json({ ok: true, enrichmentState: getEnrichmentProgress() });
+});
+
+apiRouter.post('/enrichment/free-deep-scan', (req, res) => {
+  if (getEnrichmentProgress().running) {
+    res.status(409).json({
+      error: 'Enrichment is already running.',
+      enrichmentState: getEnrichmentProgress(),
+    });
+    return;
+  }
+  const limit = Number(req.body?.limit || 100);
+  runFreeDeepSonicScan({ limit }).catch((err) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[enrichment] Free BPM deep scan failed: ${msg}`);
+  });
   res.status(202).json({ ok: true, enrichmentState: getEnrichmentProgress() });
 });
 
