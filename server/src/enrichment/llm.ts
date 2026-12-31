@@ -1,3 +1,4 @@
+import { recordAiUsage } from '../db.js';
 import { CORE_GENRES, CORE_MOODS } from './taxonomy.js';
 
 export type AiProviderType = 'none' | 'gemini' | 'claude' | 'openai' | 'openai_compatible';
@@ -98,7 +99,11 @@ export function parseAiJsonArray(rawText: string): AiTrackTagOutput[] {
     .filter((item) => item.id.length > 0);
 }
 
-async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promise<string> {
+export async function callAiPrompt(
+  cfg: AiProviderConfig,
+  prompt: string,
+  temperature = 0.2
+): Promise<string> {
   const model = cfg.model.trim() || getDefaultModelForProvider(cfg.provider);
 
   if (cfg.provider === 'gemini') {
@@ -109,7 +114,7 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+        generationConfig: { temperature, responseMimeType: 'application/json' },
       }),
     });
     if (!res.ok) {
@@ -117,8 +122,15 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
     }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
     };
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    recordAiUsage({
+      calls: 1,
+      inputTokens: data.usageMetadata?.promptTokenCount ?? Math.ceil(prompt.length / 4),
+      outputTokens: data.usageMetadata?.candidatesTokenCount ?? Math.ceil(text.length / 4),
+    });
+    return text;
   }
 
   if (cfg.provider === 'claude') {
@@ -133,7 +145,7 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
       body: JSON.stringify({
         model,
         max_tokens: 4096,
-        temperature: 0.2,
+        temperature,
         messages: [{ role: 'user', content: prompt }],
       }),
     });
@@ -142,8 +154,15 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
     }
     const data = (await res.json()) as {
       content?: Array<{ type: string; text?: string }>;
+      usage?: { input_tokens?: number; output_tokens?: number };
     };
-    return data.content?.find((c) => c.type === 'text')?.text || '';
+    const text = data.content?.find((c) => c.type === 'text')?.text || '';
+    recordAiUsage({
+      calls: 1,
+      inputTokens: data.usage?.input_tokens ?? Math.ceil(prompt.length / 4),
+      outputTokens: data.usage?.output_tokens ?? Math.ceil(text.length / 4),
+    });
+    return text;
   }
 
   if (cfg.provider === 'openai' || cfg.provider === 'openai_compatible') {
@@ -162,9 +181,9 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
       headers,
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        temperature,
         messages: [
-          { role: 'system', content: 'You output strict JSON arrays only.' },
+          { role: 'system', content: 'You output strict valid JSON only.' },
           { role: 'user', content: prompt },
         ],
       }),
@@ -174,8 +193,15 @@ async function callProviderPrompt(cfg: AiProviderConfig, prompt: string): Promis
     }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
     };
-    return data.choices?.[0]?.message?.content || '';
+    const text = data.choices?.[0]?.message?.content || '';
+    recordAiUsage({
+      calls: 1,
+      inputTokens: data.usage?.prompt_tokens ?? Math.ceil(prompt.length / 4),
+      outputTokens: data.usage?.completion_tokens ?? Math.ceil(text.length / 4),
+    });
+    return text;
   }
 
   throw new Error('AI provider is disabled.');
@@ -189,7 +215,7 @@ export async function tagTracksWithAi(
   if (cfg.provider === 'none' || tracks.length === 0) return result;
 
   const prompt = buildTaggingPrompt(tracks);
-  const raw = await callProviderPrompt(cfg, prompt);
+  const raw = await callAiPrompt(cfg, prompt, 0.2);
   const parsed = parseAiJsonArray(raw);
   for (const item of parsed) {
     result.set(item.id, item);

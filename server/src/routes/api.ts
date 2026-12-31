@@ -35,6 +35,7 @@ import {
   deletePlaylistOverride,
   deleteStagedSuggestion,
   deleteStagedSuggestionsByArtist,
+  getAiUsageStats,
   getAllSettings,
   getAllTracks,
   getArchiveById,
@@ -56,6 +57,7 @@ import {
   recordDedupHistory,
   removeDismissal,
   replaceStagedSuggestions,
+  resetAiUsageStats,
   restoreFullTrackRecord,
   setPlaylistOverride,
   setSetting,
@@ -297,6 +299,7 @@ apiRouter.get('/status', (req, res) => {
       hasLastfmKey: Boolean(enrichSettings.lastfmApiKey),
       aiProvider: enrichSettings.ai.provider,
     },
+    aiUsage: getAiUsageStats(),
     passcodeEnabled: isPasscodeEnabled(),
     managedPlaylistsCount,
     stats,
@@ -562,6 +565,11 @@ apiRouter.post('/enrichment/trigger', (req, res) => {
   res.status(202).json({ ok: true, enrichmentState: getEnrichmentProgress() });
 });
 
+apiRouter.post('/enrichment/ai-usage/reset', (_req, res) => {
+  const aiUsage = resetAiUsageStats();
+  res.json({ ok: true, aiUsage });
+});
+
 apiRouter.post('/enrichment/stop', (_req, res) => {
   requestStopEnrichment();
   res.json({ ok: true });
@@ -601,6 +609,11 @@ apiRouter.post('/enrichment/ai-tag', (req, res) => {
   });
 
   res.status(202).json({ ok: true, enrichmentState: getEnrichmentProgress() });
+});
+
+apiRouter.post('/enrichment/ai-usage/reset', (_req, res) => {
+  const aiUsage = resetAiUsageStats();
+  res.json({ ok: true, aiUsage });
 });
 
 apiRouter.post('/enrichment/test-lastfm', async (req, res) => {

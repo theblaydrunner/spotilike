@@ -849,7 +849,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           )}
 
           {aiProvider !== 'none' && (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-2.5">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-white">
@@ -866,47 +866,88 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { label: 'Tag Next 50', limit: 50 },
-                    { label: 'Tag Next 200', limit: 200 },
-                    {
-                      label: `Tag All Remaining (${Math.max(
-                        0,
-                        totalTracks - (status?.stats.aiTaggedTracks ?? 0)
-                      )})`,
-                      limit: 5000,
-                    },
-                  ].map((btn) => (
-                    <button
-                      key={btn.limit}
-                      type="button"
-                      disabled={
-                        enrichRunning ||
-                        totalTracks === 0 ||
-                        (status?.stats.aiTaggedTracks ?? 0) >= totalTracks
-                      }
-                      onClick={async () => {
-                        setAiTagNotice(null);
-                        try {
-                          await api.triggerAiDeepTag(btn.limit);
-                          setAiTagNotice(
-                            `Started AI Deep Tagging (${btn.label}) — watch live progress above!`
-                          );
-                          await refreshStatus();
-                        } catch (err) {
-                          setAiTagNotice(
-                            err instanceof Error ? err.message : 'Failed to start AI Deep Tagging'
-                          );
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40 cursor-pointer"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      {btn.label}
-                    </button>
-                  ))}
+                  {(() => {
+                    const remaining = Math.max(
+                      0,
+                      totalTracks - (status?.stats.aiTaggedTracks ?? 0)
+                    );
+                    const formatEst = (n: number) => {
+                      const actual = Math.min(n, remaining);
+                      const calls = Math.max(1, Math.ceil(actual / 25));
+                      const kTok = Math.max(1, Math.round((actual * 120) / 1000));
+                      return `~${calls} call${calls === 1 ? '' : 's'} · ~${kTok}k tok`;
+                    };
+                    return [
+                      { label: 'Tag Next 50', limit: 50, est: formatEst(50) },
+                      { label: 'Tag Next 200', limit: 200, est: formatEst(200) },
+                      {
+                        label: `Tag All (${remaining})`,
+                        limit: 5000,
+                        est: formatEst(remaining),
+                      },
+                    ].map((btn) => (
+                      <button
+                        key={btn.limit}
+                        type="button"
+                        disabled={enrichRunning || totalTracks === 0 || remaining === 0}
+                        title={`Estimated usage: ${btn.est}`}
+                        onClick={async () => {
+                          setAiTagNotice(null);
+                          try {
+                            await api.triggerAiDeepTag(btn.limit);
+                            setAiTagNotice(
+                              `Started AI Deep Tagging (${btn.label}, ${btn.est}) — watch live progress above!`
+                            );
+                            await refreshStatus();
+                          } catch (err) {
+                            setAiTagNotice(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to start AI Deep Tagging'
+                            );
+                          }
+                        }}
+                        className="inline-flex flex-col items-start rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-left hover:bg-amber-500/25 disabled:opacity-40 cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-200">
+                          <Sparkles className="h-3 w-3" />
+                          {btn.label}
+                        </span>
+                        <span className="text-[10px] text-amber-300/75">{btn.est}</span>
+                      </button>
+                    ));
+                  })()}
                 </div>
               </div>
+
+              {/* Real Provider-Agnostic AI Usage Counter */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/15 pt-2.5 text-[11px] text-slate-400">
+                <div>
+                  Tracked AI usage (all features):{' '}
+                  <strong className="text-slate-200">
+                    {(status?.aiUsage?.calls ?? 0).toLocaleString()} calls
+                  </strong>{' '}
+                  •{' '}
+                  <strong className="text-emerald-300">
+                    {(status?.aiUsage?.totalTokens ?? 0).toLocaleString()} tokens
+                  </strong>{' '}
+                  <span className="text-slate-500">
+                    ({(status?.aiUsage?.inputTokens ?? 0).toLocaleString()} in /{' '}
+                    {(status?.aiUsage?.outputTokens ?? 0).toLocaleString()} out)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await api.resetAiUsage();
+                    await refreshStatus();
+                  }}
+                  className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:bg-slate-700 cursor-pointer"
+                >
+                  Reset Counter
+                </button>
+              </div>
+
               {aiTagNotice && <div className="text-[11px] text-amber-300">{aiTagNotice}</div>}
             </div>
           )}

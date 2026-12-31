@@ -333,6 +333,13 @@ export interface AppStatus {
     hasLastfmKey: boolean;
     aiProvider: AiProviderType;
   };
+  aiUsage?: {
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    resetAt: string | null;
+  };
   passcodeEnabled: boolean;
   managedPlaylistsCount: number;
   stats: {
@@ -477,6 +484,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ limit }),
     }),
+  resetAiUsage: () =>
+    request<{
+      ok: boolean;
+      aiUsage: {
+        calls: number;
+        inputTokens: number;
+        outputTokens: number;
+        totalTokens: number;
+        resetAt: string | null;
+      };
+    }>('/api/enrichment/ai-usage/reset', { method: 'POST' }),
   testLastFm: (apiKey?: string) =>
     request<{ ok: boolean; message: string }>('/api/enrichment/test-lastfm', {
       method: 'POST',

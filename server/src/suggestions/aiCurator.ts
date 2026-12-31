@@ -1,6 +1,6 @@
 import type { TrackRecord } from '../db.js';
 import {
-  getDefaultModelForProvider,
+  callAiPrompt,
   type AiProviderConfig,
 } from '../enrichment/llm.js';
 import type { ComboRuleGroup } from '../rules/engine.js';
@@ -20,72 +20,7 @@ export interface AiPlaylistConcept {
 }
 
 async function callRawAiJson(cfg: AiProviderConfig, prompt: string): Promise<string> {
-  const model = cfg.model.trim() || getDefaultModelForProvider(cfg.provider);
-
-  if (cfg.provider === 'gemini') {
-    if (!cfg.apiKey) throw new Error('Gemini API key is required.');
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.6, responseMimeType: 'application/json' },
-      }),
-    });
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${await res.text()}`);
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  }
-
-  if (cfg.provider === 'claude') {
-    if (!cfg.apiKey) throw new Error('Claude API key is required.');
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': cfg.apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 4096,
-        temperature: 0.6,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-    if (!res.ok) throw new Error(`Claude HTTP ${res.status}: ${await res.text()}`);
-    const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
-    return data.content?.find((c) => c.type === 'text')?.text || '';
-  }
-
-  if (cfg.provider === 'openai' || cfg.provider === 'openai_compatible') {
-    const base =
-      cfg.provider === 'openai'
-        ? 'https://api.openai.com/v1'
-        : (cfg.baseUrl || 'http://127.0.0.1:11434/v1').replace(/\/+$/, '');
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
-    const res = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        temperature: 0.6,
-        messages: [
-          { role: 'system', content: 'Return strict valid JSON only.' },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
-    if (!res.ok) throw new Error(`OpenAI-compatible HTTP ${res.status}: ${await res.text()}`);
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    return data.choices?.[0]?.message?.content || '';
-  }
-
-  throw new Error('No AI provider configured in Settings.');
+  return callAiPrompt(cfg, prompt, 0.6);
 }
 
 function extractJsonArray<T>(raw: string): T[] {

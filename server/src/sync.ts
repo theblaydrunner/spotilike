@@ -2,8 +2,10 @@ import {
   createSyncLog,
   finishSyncLog,
   getDb,
+  getLibraryStats,
   getSpotifyAuth,
   parseReleaseYearAndDecade,
+  pruneTracksNotIn,
   upsertTrack,
 } from './db.js';
 import {
@@ -20,6 +22,7 @@ export interface LiveSyncState {
   startedAt: string | null;
   fetched: number;
   added: number;
+  removed: number;
   totalEstimate: number | null;
   lastError: string | null;
 }
@@ -30,6 +33,7 @@ const syncState: LiveSyncState = {
   startedAt: null,
   fetched: 0,
   added: 0,
+  removed: 0,
   totalEstimate: null,
   lastError: null,
 };
@@ -40,7 +44,7 @@ export function getLiveSyncState(): LiveSyncState {
 
 export async function runLikedSongsSync(
   mode: 'incremental' | 'full' = 'incremental'
-): Promise<{ fetched: number; added: number; totalRemote: number }> {
+): Promise<{ fetched: number; added: number; removed: number; totalRemote: number }> {
   if (syncState.running) {
     throw new Error('A sync is already running.');
   }
@@ -57,12 +61,18 @@ export async function runLikedSongsSync(
   syncState.startedAt = new Date().toISOString();
   syncState.fetched = 0;
   syncState.added = 0;
+  syncState.removed = 0;
   syncState.totalEstimate = null;
   syncState.lastError = null;
 
   let fetched = 0;
   let added = 0;
+  let removed = 0;
   let totalRemote = 0;
+  const localBeforeCount = getLibraryStats(db).totalTracks;
+  let reconcileUnlikes = mode === 'full';
+  const remoteIds = new Set<string>();
+  let completedFullScan = false;
 
   try {
     const limit = 50;
@@ -74,13 +84,25 @@ export async function runLikedSongsSync(
       totalRemote = page.total;
       syncState.totalEstimate = page.total;
 
-      if (!page.items || page.items.length === 0) break;
+      // Auto-detect unliked songs during incremental sync when Spotify's count drops below local DB
+      if (!reconcileUnlikes && offset === 0 && localBeforeCount > totalRemote && totalRemote > 0) {
+        reconcileUnlikes = true;
+      }
+
+      if (!page.items || page.items.length === 0) {
+        completedFullScan = reconcileUnlikes;
+        break;
+      }
 
       for (const item of page.items) {
         const t = item.track;
         if (!t || !t.id || t.is_local) continue;
 
         fetched += 1;
+        if (reconcileUnlikes) {
+          remoteIds.add(t.id);
+        }
+
         const { year, decade } = parseReleaseYearAndDecade(t.album?.release_date || '');
         const artists = (t.artists || []).map((a) => ({ id: a.id || '', name: a.name }));
 
@@ -107,7 +129,7 @@ export async function runLikedSongsSync(
 
         if (isNew) {
           added += 1;
-        } else if (mode === 'incremental') {
+        } else if (!reconcileUnlikes) {
           hitKnownTrack = true;
           break;
         }
@@ -116,24 +138,34 @@ export async function runLikedSongsSync(
       syncState.fetched = fetched;
       syncState.added = added;
 
-      if (hitKnownTrack || !page.next) break;
+      if (hitKnownTrack || !page.next) {
+        if (!page.next && reconcileUnlikes) {
+          completedFullScan = true;
+        }
+        break;
+      }
       offset += limit;
     }
 
-    finishSyncLog(
-      logId,
-      'success',
-      fetched,
-      added,
-      mode === 'incremental' && added === 0
-        ? 'Already up to date'
-        : `Imported ${added} new track${added === 1 ? '' : 's'} (${totalRemote} total on Spotify)`,
-      db
-    );
+    // Prune tracks that were unliked on Spotify (only after a complete, verified full scan)
+    if (completedFullScan && remoteIds.size > 0) {
+      removed = pruneTracksNotIn(remoteIds, db);
+      syncState.removed = removed;
+    }
 
-    // Kick off background metadata enrichment + live playlist sync for newly imported tracks
-    if (added > 0) {
-      if (getEnrichmentSettings().autoRun && !getEnrichmentProgress().running) {
+    const parts: string[] = [];
+    if (added > 0) parts.push(`+${added} liked`);
+    if (removed > 0) parts.push(`-${removed} unliked`);
+    const summaryMsg =
+      parts.length === 0
+        ? 'Already up to date'
+        : `Synced ${parts.join(', ')} (${totalRemote} total on Spotify)`;
+
+    finishSyncLog(logId, 'success', fetched, added, summaryMsg, db);
+
+    // Kick off background metadata enrichment + live playlist sync for newly imported or removed tracks
+    if (added > 0 || removed > 0) {
+      if (added > 0 && getEnrichmentSettings().autoRun && !getEnrichmentProgress().running) {
         runEnrichmentBatch({ limit: Math.min(added + 25, 250) })
           .then(() => syncAllEnabledPlaylists('live'))
           .catch((err) => {
@@ -148,7 +180,7 @@ export async function runLikedSongsSync(
       }
     }
 
-    return { fetched, added, totalRemote };
+    return { fetched, added, removed, totalRemote };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     syncState.lastError = message;

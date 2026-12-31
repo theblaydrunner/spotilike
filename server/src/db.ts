@@ -649,6 +649,68 @@ export function getAllTracks(db = getDb()): TrackRecord[] {
     .all() as unknown as TrackRecord[];
 }
 
+export function pruneTracksNotIn(keepIds: Set<string>, db = getDb()): number {
+  if (keepIds.size === 0) return 0;
+  const rows = db.prepare('SELECT id FROM tracks').all() as Array<{ id: string }>;
+  const toDelete = rows.map((r) => r.id).filter((id) => !keepIds.has(id));
+  if (toDelete.length === 0) return 0;
+
+  const delTrack = db.prepare('DELETE FROM tracks WHERE id = ?');
+  const delOverride = db.prepare('DELETE FROM playlist_track_overrides WHERE track_id = ?');
+  for (const id of toDelete) {
+    delTrack.run(id);
+    delOverride.run(id);
+  }
+  return toDelete.length;
+}
+
+export interface AiUsageStats {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  resetAt: string | null;
+}
+
+export function recordAiUsage(
+  delta: { calls?: number; inputTokens?: number; outputTokens?: number },
+  db = getDb()
+): void {
+  try {
+    const calls = Number(getSetting('ai_usage_calls', db) || '0') + (delta.calls ?? 1);
+    const input = Number(getSetting('ai_usage_input_tokens', db) || '0') + Math.max(0, Math.round(delta.inputTokens ?? 0));
+    const output = Number(getSetting('ai_usage_output_tokens', db) || '0') + Math.max(0, Math.round(delta.outputTokens ?? 0));
+    setSetting('ai_usage_calls', String(calls), db);
+    setSetting('ai_usage_input_tokens', String(input), db);
+    setSetting('ai_usage_output_tokens', String(output), db);
+  } catch {
+    // non-fatal during isolated unit tests without initialized DB
+  }
+}
+
+export function getAiUsageStats(db = getDb()): AiUsageStats {
+  const calls = Number(getSetting('ai_usage_calls', db) || '0');
+  const inputTokens = Number(getSetting('ai_usage_input_tokens', db) || '0');
+  const outputTokens = Number(getSetting('ai_usage_output_tokens', db) || '0');
+  const resetAt = getSetting('ai_usage_reset_at', db);
+  return {
+    calls,
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    resetAt,
+  };
+}
+
+export function resetAiUsageStats(db = getDb()): AiUsageStats {
+  const now = new Date().toISOString();
+  setSetting('ai_usage_calls', '0', db);
+  setSetting('ai_usage_input_tokens', '0', db);
+  setSetting('ai_usage_output_tokens', '0', db);
+  setSetting('ai_usage_reset_at', now, db);
+  return { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, resetAt: now };
+}
+
 export function listManagedPlaylists(db = getDb()): ManagedPlaylistRecord[] {
   return db
     .prepare('SELECT * FROM managed_playlists ORDER BY created_at DESC')
