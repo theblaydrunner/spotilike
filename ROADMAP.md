@@ -1,6 +1,6 @@
 # Spotilike — Scope of Works & Version Roadmap
 
-This document tracks the full scope of works, version splits, and deliverables for **Spotilike** from `v0.1.0` to `v1.0.0`. Every milestone ships with updated documentation, a fluff cleanup pass, verified builds/tests, and a tagged GitHub release.
+This document tracks the full scope of works, version splits, and deliverables for **Spotilike** from `v0.1.0` to `v2.5.2`. Every milestone ships with updated documentation, a cleanup pass, verified builds/tests, and a tagged GitHub release.
 
 ---
 
@@ -232,3 +232,36 @@ This document tracks the full scope of works, version splits, and deliverables f
 - [x] **Curated Tuning Sliders:** Live *Playlist Size Cap*, *Max Per Artist*, and *Mainstream Floor* sliders right in `/playlists`
 - [x] **Smart Discovery Infusion & Auto-Infuse:** Manual `+5/+10/+15/+25` infusion + growth-triggered Auto-Infuse every `25/50/100` new Liked Songs
 - [x] Spotify 2026 `/playlists/{id}/items` migration, cover blocker, unit tests, GitHub release `v2.0.0`
+
+---
+
+## `v2.1.0` — Rapid-Fire Triage Deck, Bespoke AI Deep Tagging & Unlike Pruning ✅
+- [x] **One-Time Bespoke AI Deep Tagging** (`25` tracks/call) + **Auto-Use AI Tags** toggle + **Provider-Agnostic AI Usage Counter** & pre-run token estimates
+- [x] **Automatic Unliked-Song Pruning** on Full Sync & count-drop Incremental Sync
+- [x] **Rapid-Fire Triage Deck (`/triage`):** Keyboard-driven swipe deck (`Space`, `←`, `→`, `↑`, `Z` Undo) with 30s previews across Discover Queue, Orphan Likes, and Unplayed Vault
+
+---
+
+## `v2.2.0` — Unified Visual Studio (`/visual`) ✅
+- [x] Consolidated **Sonic Brain** with **World Sound Map** (60 FPS neon atlas + country playlist spawner) and **3D Vinyl Crate & Rainbow Color-Sorted Album Wall**
+- [x] Subgenre & bespoke vibe matching + AI-tag confidence boost in `best_fit` playlist scoring
+
+---
+
+## `v2.3.0` — Spotify-Style Playlist Inspector & AI-Tag-Aware Infusion ✅
+- [x] **Playlist Inspector (`/playlists` → Playlist Inspector):** Split-pane Spotify-style track table with `Master List` vs `New / Infused` badges, filters, sorting, 30s previews, and bulk **Add to Master List** / **Remove**
+- [x] Upgraded AI Infusion & Prompt Studio to feed seed tracks' full AI subgenres, moods, and bespoke vibes
+
+---
+
+## `v2.4.0` — MIR Sonic Science Engine & Dynamic Selectivity ✅
+- [x] Continuous **Russell Circumplex `(Valence, Arousal)`**, **BPM**, and **Camelot Wheel (`1A`–`12B`)** Sonic DNA per track
+- [x] **5 Selectable & Combinable Curation Strategies:** *All-In-One Hybrid*, *DJ Harmonic & BPM Flow*, *RecSys MMR Diversity*, *ISO Emotional Arc*, and *Strict Tag Rank*
+- [x] **2D Mood Radar** in Visual Studio + dynamic left-to-right Create slider (`15 Elite` → `All Matches`) with quick chips
+
+---
+
+## `v2.5.0` – `v2.5.2` — Magnetic-Sand Sonic Octagon, Free Deezer BPM & GitHub Overhaul ✅
+- [x] **Sonic Octagon Visual Creator** (60 FPS magnetic sand physics, 8 scientific zones) in both **Playlists** (My Likes + optional infusion) and **Discover** (100% brand-new songs)
+- [x] **Free Deep Sonic Scan (No AI • 0 Tokens):** Zero-key Deezer measured BPM + automatic startup baseline Sonic DNA SQLite backfill so every feature works at 100% power without AI
+- [x] **Sonic DNA Everywhere + Redundancy Cleanup:** BPM/Key pills & BPM/Arousal/Valence sorting in Library, Sonic DNA Profile in Analytics, removed redundant AI Suggested Playlists tab in Discover, and refreshed GitHub showcase & releases

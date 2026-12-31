@@ -3,6 +3,67 @@
 All notable changes to **Spotilike** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.5.2] - 2026-12-31
+
+### Added
+- **Free Deep Sonic Scan (No AI • 0 Tokens):** Pulls real studio-measured BPM from Deezer's free public API and refreshes baseline Russell `(Valence, Arousal)` + Camelot Key coordinates across your library without requiring any AI provider.
+- **Force Re-Run AI Deep Tag Option:** Added toggle in **Settings → Enrichment & AI** to optionally re-tag already AI-tagged tracks, plus accurate `ai_dna` coverage counting.
+
+## [2.5.1] - 2026-12-31
+
+### Added
+- **Automatic Startup Baseline Sonic DNA Backfill:** Instantly populates `valence`, `arousal`, `bpm`, and `musical_key` in SQLite for all tracks on startup (0 API calls, 0 tokens) so Library BPM/Energy/Valence sorting works across 100% of your library even with AI disabled.
+- **Free Deezer BPM Enrichment:** Normal track enrichment now automatically fetches free measured BPM from Deezer (preserved over AI estimates).
+
+## [2.5.0] - 2026-12-31
+
+### Added
+- **Magnetic-Sand Sonic Octagon Visual Playlist Creator (`/playlists` & `/discover`):** Interactive 60 FPS glowing octagon with 8 scientific Sonic DNA zones, 280 magnetic swirling sand particles, draggable blending puck, and familiar sliders (**Target Song Count**, **Max Per Artist**, **Mainstream Floor**, **Curation Strategy**). Operates on your Liked Songs (+ optional infusion) in **Playlists** and 100% brand-new unowned songs in **Discover**.
+- **Sonic DNA Stats, Filters & Sorts Everywhere:** Added **BPM · Camelot Key** pills, subgenre/vibe/key search, and **BPM / Energy / Valence** sorting in **Library**; added **Sonic DNA Profile** (Avg BPM, Avg Valence, Avg Arousal, Top Camelot Keys, Top Bespoke AI Vibes, Top Subgenres) in **Analytics**.
+
+### Removed
+- Removed the redundant **AI Suggested Playlists** tab from **Discover** (already covered by **Playlists → AI Prompt Studio**) and replaced it with **Sonic Octagon (All-New)**.
+
+## [2.4.0] - 2026-12-31
+
+### Added
+- **MIR Sonic Science Engine (`server/src/enrichment/sonicDna.ts`):** Continuous **Russell Circumplex `(Valence, Arousal)`**, **BPM**, and **Camelot Wheel (`1A`–`12B`)** harmonic modeling per track (baseline + song-level AI precision).
+- **5 Selectable & Combinable Curation Strategies:** **All-In-One Hybrid** (Tags + MMR Diversity + Harmonic DJ Flow), **DJ Harmonic & BPM Flow**, **RecSys MMR Balanced Diversity**, **ISO Emotional Arc**, and **Strict Tag & Vibe Rank**.
+- **2D Mood Radar in Visual Studio (`/visual` → 2D Mood Radar):** Interactive 60 FPS Valence × Arousal scatter plot with draggable target ring and 1-click live mood-zone playlist spawning.
+- **Dynamic Create & Fine-Tune Slider:** Reversed slider to run intuitively left-to-right from `15` (Ultra-Strict) up to `All Matches` with quick chips (`25 Elite`, `50 Sweet Spot`, `100 Wide`, `All`), and cleaner curated card badges (`50 curated · N pool`).
+- **Tests:** Expanded suite to `36` passing unit tests covering Camelot harmonic distance, Sonic DNA inference, MMR re-ranking, and Harmonic DJ Flow.
+
+## [2.3.0] - 2026-12-31
+
+### Added
+- **Spotify-Style Playlist Inspector (`/playlists` → Playlist Inspector):** Split-pane explorer with all created playlists on the left and a live Spotify tracklist on the right — badged **`Master List`** vs **`New / Infused`**, with 30s previews, filters, sorting, checkboxes, **Select All / Select All New**, and bulk **Add to Master List** (likes on Spotify, enriches, and updates all live playlists), **Remove from Master List**, and **Remove from Playlist**.
+- **AI-Tag-Aware Infusion & Prompt Studio:** AI Infusion and Prompt-to-Playlist now pass your seed tracks' full **AI subgenres, moods, and bespoke vibes** plus the playlist theme into the AI curator.
+
+## [2.2.0] - 2026-12-31
+
+### Added
+- **Unified Visual Studio (`/visual`):** Consolidated **Sonic Brain** with two new 60 FPS interactive visualizers:
+  - **World Sound Map (Global Sound Atlas):** Glowing neon world map lighting up every artist origin country with animated flight arcs, region drill-down, and 1-click live country playlist spawning.
+  - **3D Vinyl Crate & Color-Sorted Album Wall:** Flip through physical record sleeves with sliding spinning vinyl & 30s previews, or switch to an album-art mosaic sorted by live **Rainbow HSL Color Spectrum**, **Most Liked**, **Newest**, or **Oldest**.
+- **AI Tag Playlist Boost:** Playlist rules match across subgenres & bespoke vibes with substring support, and `best_fit` scoring boosts AI Deep-Tagged tracks.
+
+## [2.1.0] - 2026-12-31
+
+### Added
+- **Rapid-Fire Triage Deck (`/triage`):** Keyboard-driven swipe card UI (`Space` 30s preview, `←` Skip/Dismiss, `→` Like/Pin, `↑` Add to Target Playlist, `Z` Undo) across **Discover Queue**, **Orphan Likes**, and **Unplayed Vault**, with on-the-fly Deezer 30s preview resolution.
+
+## [2.0.2] - 2026-12-31
+
+### Added
+- **Provider-Agnostic AI Usage Tracker & Pre-Run Estimates:** Tracks real cumulative API calls + input/output tokens across all connected AI providers (Gemini, Claude, OpenAI, Ollama/OpenRouter) and all AI features, with pre-run batch estimates and a 1-click Reset Counter.
+- **Automatic Unliked-Song Pruning:** Full syncs and count-drop incremental syncs automatically detect songs unliked on Spotify and prune them from SQLite and live playlists.
+
+## [2.0.1] - 2026-12-31
+
+### Added
+- **One-Time Bespoke AI Deep Tagging & Auto-Tag Toggle:** Added **Auto-Use AI Tags on New Likes** toggle (separate from keeping AI connected for Prompt Studio/Infusion) and **Manual Bespoke AI Deep Tagging** (`Tag Next 50 / 200 / All`, 25 tracks/call) + rich subgenre & vibe pills on Dashboard and Library.
+- **Smart Gap-Fill Selector in Create Modal:** Replaced redundant infuse dropdown with dynamic gap-fill source selector when Target Size > Library Matches, plus zero-popularity guard for Spotify 2026 synced tracks, 2-choice Delete Playlist modal (*Spotilike + Spotify* vs *Spotilike Only*), and `gemini-3.5-flash-lite` default model.
+
 ## [2.0.0] - 2026-12-23
 
 ### Added

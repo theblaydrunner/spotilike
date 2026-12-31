@@ -9,8 +9,8 @@
 <h1 align="center">Spotilike</h1>
 
 <p align="center">
-  <strong>Self-hosted, live-syncing Spotify Liked Songs Manager &amp; Curation Studio</strong><br />
-  Unlimited smart playlists • Living &amp; Flow mixes • Multi-source discovery • Duplicate Auditor with 1-click Undo • Sonic Brain 60 FPS Visualizer • Zero subscription fees
+  <strong>Self-hosted, live-syncing Spotify Liked Songs Manager, MIR Sonic Science Studio &amp; Discovery Engine</strong><br />
+  Unlimited smart playlists • Magnetic-Sand Sonic Octagon • Russell's 2D Mood Radar • Harmonic DJ Flow &amp; MMR Diversity • Spotify-Style Playlist Inspector • Rapid-Fire Triage Deck • Zero subscription fees
 </p>
 
 <p align="center">
@@ -22,67 +22,75 @@
 
 ---
 
-## Screenshots
+## Live Screenshots (`v2.5.2`)
 
-### Sonic Brain — 60 FPS Animated Mind Map & Radar Visualizer
-Explore your entire Liked Songs library as a live, interactive force-directed neural constellation or rotating Sonic Radar Sweep — click any node to inspect tracks and spawn a live Spotify playlist in 1 click.
+### Magnetic-Sand Sonic Octagon — Visual Playlist & Discovery Creator
+Drag the glowing puck anywhere inside the 8-zone scientific octagon (*Adrenaline, Euphoric, Feel-Good, Warm & Cozy, Ambient, Melancholic, Midnight, Dark Force*) to blend Valence, Arousal, and BPM continuously — available in **Playlists** (your Liked Songs + optional infusion) and **Discover** (100% brand-new unowned songs).
 
 <p align="center">
-  <img src="docs/assets/screenshots/sonic-brain.png" alt="Spotilike Sonic Brain Visualizer" width="100%" />
+  <img src="docs/assets/screenshots/sonic-octagon.png" alt="Spotilike Magnetic Sand Sonic Octagon Creator" width="100%" />
 </p>
 
-### Themes & Customizable Navigation Layouts
-Switch live between **6 curated themes** (*Obsidian Emerald*, *Frosted Glass*, *Midnight Violet*, *OLED Pure Black*, *Warm Vinyl*, and *Clean Light*) and **4 navigation modes** (*Top Bar*, *Resizable Left Sidebar*, *Collapsed Icon Rail*, and *Zen Auto-Hide*).
+### Visual Studio (`/visual`) — 4 Interactive 60 FPS Experiences
+Switch between **Sonic Brain** (neural constellation & radar sweep), **2D Mood Radar** (Russell's Circumplex Valence × Arousal plane), **World Sound Map** (neon global artist atlas), and **3D Vinyl Crate & Color-Sorted Album Wall**.
+
+| Sonic Brain — 60 FPS Neural Constellation | Russell's 2D Mood Radar (Valence × Arousal) |
+| :---: | :---: |
+| ![Sonic Brain](docs/assets/screenshots/sonic-brain.png) | ![2D Mood Radar](docs/assets/screenshots/mood-radar.png) |
+
+| Global World Sound Atlas | 3D Vinyl Crate & Color-Sorted Mosaic Wall |
+| :---: | :---: |
+| ![World Sound Map](docs/assets/screenshots/world-sound-map.png) | ![3D Vinyl Crate](docs/assets/screenshots/vinyl-crate.png) |
+
+### Rapid-Fire Triage Deck, Dashboard & Themes
+| Rapid-Fire Swipe Triage Deck (`/triage`) | Dashboard & Rich AI Tags (`/`) |
+| :---: | :---: |
+| ![Rapid-Fire Triage Deck](docs/assets/screenshots/triage-deck.png) | ![Dashboard](docs/assets/screenshots/dashboard.png) |
 
 | Frosted Glass + Left Sidebar | Clean Light Mode + Left Sidebar |
 | :---: | :---: |
 | ![Frosted Glass Theme](docs/assets/screenshots/glass-sidebar.png) | ![Clean Light Theme](docs/assets/screenshots/light-mode.png) |
 
-| Dashboard & Live Sync | Managed Playlists Hub |
-| :---: | :---: |
-| ![Dashboard](docs/assets/screenshots/dashboard.png) | ![Playlists Hub](docs/assets/screenshots/playlists.png) |
-
-| Library Analytics, Duplicate Auditor & Track Healer |
-| :---: |
-| ![Library Analytics](docs/assets/screenshots/analytics.png) |
-
 ---
 
 ## Complete Feature Outlay
 
-### 1. Live-Syncing Automated Playlists Hub (`/playlists` & `/builder`)
-- **110+ 1-Click Presets:** Auto-updating playlists across **Mood**, **Genre (37+)**, **Decade**, **Artist Nationality (35+)**, **Liked-At** (Month/Season/Year), **Latest N**, **Randomized**, and **Everything/Partitions** — with automatic **10,000-track overflow**.
-- **Visual `AND`/`OR` Rule Builder:** Combine any fields (`genre`, `mood`, `decade`, `nationality`, `artist`, `liked_year`, `vibe`, `min_plays`, `max_plays`) with `IS` / `IS NOT` negation and instant **Live Dry-Run Preview**.
-- **Curation & Dedup Filters:** Canonical album deduplication, toggleable *Exclude Live / Acoustic / Remix / Skits*, *Max Tracks per Artist*, *Interleaved Artists*, and per-playlist **Pin / Exclude** track overrides.
-- **Living & Flow Mixes:**
-  - **Spotilike Now (4x/Day Daylist):** Rewrites itself automatically at `07:00`, `12:00`, `17:00`, and `22:00`.
-  - **Exile & Return** (forgotten gems that rotate out once played) & **Unplayed Vault**.
-  - **Anti-Fatigue True Shuffle**, **Energy Ramp-Up**, and **Energy Bell Curve** sequencing.
-- **Designer Cover Art Studio:** Render cohesive 600×600 dark-mode covers (`2×2 Collage`, `Minimalist`, or `Vinyl Glow`) with 6 mood palettes and push directly to Spotify (`PUT /v1/playlists/{id}/images`).
-- **Folder Organization:** Global Spotify naming prefix (`[SL] `, `⚡ `, or custom) with 1-click bulk rename of existing playlists + in-app folder grouping.
+### 1. MIR Sonic Science Engine (Works Free Without AI + Upgraded With AI)
+- **Continuous Sonic DNA (`Valence`, `Arousal`, `BPM`, `Camelot Key`):** Every track receives continuous Russell Circumplex `(Valence, Arousal)` coordinates, tempo (real studio-measured BPM from Deezer's free public API + instant offline baseline), and Camelot Wheel harmonic keys (`1A`–`12B`) — zero AI required.
+- **Selectable & Combinable Curation Strategies:** Pick per playlist inside **Create & Fine-Tune** or **Sonic Octagon**:
+  - **All-In-One Hybrid (Default):** Combines Tag/Vibe relevance + RecSys **MMR Diversity** + **DJ Harmonic & BPM Flow**.
+  - **DJ Harmonic & BPM Flow:** Nearest-neighbor pathfinding minimizing Camelot key clashes & jarring BPM jumps.
+  - **RecSys MMR Balanced Diversity:** Prevents artist/sound clustering while maximizing theme fit.
+  - **ISO Emotional Arc:** Smooth warmup → peak energy → graceful cooldown trajectory.
+  - **Strict Tag & Vibe Rank Only:** Classic best-fit ranking.
+- **Bespoke AI Deep Tagging (Optional & Token-Smart):** Connect Gemini (`gemini-3.5-flash-lite`), Claude, OpenAI, or Ollama/OpenRouter with a toggleable **Auto-Use AI Tags on New Likes** switch, **Manual One-Time AI Deep Tagging** (`Tag Next 50 / 200 / All`, 25 tracks/call), pre-run token estimates, and a real **Provider-Agnostic AI Usage Counter**.
 
-### 2. Multi-Source Discovery, Radar & Set-Math (`/discover` & `/radar`)
-- **Multi-Source Suggestions Engine:** Blend free zero-key **Deezer** (with 30s audio previews), free zero-key **ListenBrainz**, optional **Last.fm**, and optional **AI Curators** (Gemini, Claude, OpenAI, Ollama) with consensus scoring, tuning sliders, core genre filters, pagination, and **Canonical Studio Album** resolution.
-- **Rotating Playlist Auto-Archiver:** Automatically snapshot Discover Weekly, Release Radar, or Daylist into permanent Spotify archive playlists on a daily or weekly schedule.
-- **Album Completionist Radar:** Spots studio albums where you've already liked 3+ tracks and surfaces the missing deep cuts with 30s previews and 1-click Like.
-- **Playlist Set-Math Lab:** Compute `A − B`, `A ∩ B`, `B − A`, and `A ∪ B` across your playlists and push results straight to Spotify.
+### 2. Managed Playlists Hub, Sonic Octagon & Spotify-Style Inspector (`/playlists` & `/builder`)
+- **160+ 1-Click Automated Presets:** **YOLO & Conceptual (14)** (`$$$`, `100 MPH`, `Heartbreak Hotel`, `Color Theory`, `Under 2:30 Bangers`, `The 6-Minute Epics`…), **Routines & Times**, **Places & Destinations**, **Activities & Scenarios**, **Vibes & Aesthetics**, **Living & Flow** (*Spotilike Now 4x/day*, *Exile & Return*, *Unplayed Vault*), plus core **Mood / Genre / Decade / Nationality / Liked-At / Latest-N / Partitions** — with **10,000-track auto-overflow**.
+- **Dynamic Create & Fine-Tune Modal:** Intuitive left-to-right **Target Size & Selectivity** slider (`15 Elite` → `All Matches`) with quick chips (`25 Elite`, `50 Sweet Spot`, `100 Wide`, `All`), **Max Per Artist**, **Mainstream Floor**, **Curation Strategy**, and smart gap-fill / infusion options.
+- **Spotify-Style Playlist Inspector:** Split-pane view listing all your created playlists on the left and live Spotify tracks on the right — clearly badged **`Master List`** vs **`New / Infused`**, with 30s previews, filters, sorting, and bulk **Add to Master List** (likes on Spotify, enriches, and updates all live playlists) or **Remove**.
+- **Crowd-Wisdom Playlist DNA & AI Prompt Studio:** Scan 20–36 live public playlists (Deezer, ListenBrainz, Spotify) or type any natural-language vibe prompt to build live playlists in 1 click, with **Growth-Triggered Auto-Infuse** and **Designer Cover Art Studio**.
+- **Visual `AND`/`OR` Rule Builder (`/builder`):** Combine genres, subgenres, moods, bespoke vibes, valence/arousal bounds, play counts, decades, and nationalities with live dry-run preview.
 
-### 3. Analytics, Play Counts, Deduplicator & Track Healer (`/analytics` & `/library`)
-- **24/7 Personal Play-Count Tracker:** Background polling of Spotify Recently Played every 20 minutes + **Spotify Extended Streaming History JSON** uploader to backfill lifetime play counts.
-- **Duplicate Edition Auditor + History & Undo:** Groups alternate Deluxe/Remaster/Compilation editions side-by-side with **Date Added**, **OG Liked** badge, personal **Play Count**, and **Officialness Score**. Includes a dedicated **History & Undo** log to re-like and restore any cleaned track in 1 click.
-- **Greyed-Out & Relinked Track Healer:** Scans your library against Spotify's live market catalog and swaps unavailable or silently relinked tracks for playable canonical studio editions.
-- **Orphan Likes Inbox & Inline Tagging (`/library`):** Isolate Liked Songs not yet matched by any playlist, edit genres/moods/nationality inline, or re-enrich single tracks.
+### 3. Multi-Source Discovery, Rapid-Fire Triage & Radar (`/discover`, `/triage` & `/radar`)
+- **Multi-Source Discover (`/discover`):** Blend free zero-key **Deezer** (30s previews), **ListenBrainz**, optional **Last.fm**, and optional **AI** with **Consensus** scoring, tuning sliders, **Canonical Studio Album** resolution, and the **Sonic Octagon (All-New)** visual discovery generator.
+- **Rapid-Fire Triage Deck (`/triage`):** Keyboard-driven card deck (`Space` = 30s preview, `←` = Skip/Dismiss, `→` = Like/Pin, `↑` = Add to Target Playlist, `Z` = Undo) across **Discover Queue**, **Orphan Likes**, and **Unplayed Vault**.
+- **Radar, Archiver & Set-Math (`/radar`):** Auto-archive rotating Spotify playlists (Discover Weekly / Release Radar / Daylist), complete missing tracks from your favorite studio albums, and slice playlists with `A − B`, `A ∩ B`, and `A ∪ B` set math.
 
-### 4. Zero-Bloat Self-Hosted Architecture
-- **Single Docker Container:** Node 24 LTS + built-in `node:sqlite` (WAL mode) — no separate database container, zero native C++ build dependencies, multi-arch `amd64` / `arm64`.
-- **4-Step In-App Setup Wizard:** Works over HTTPS or plain LAN HTTP (`192.168.x.x`) with Spotify's 2026 loopback OAuth flow.
-- **Full Backup & Restore + Passcode Lock:** Export/import complete JSON backups, manage named server snapshots, and optionally lock the UI behind a salted `scrypt` passcode.
+### 4. Visual Studio, Analytics, Deduplicator & Track Healer (`/visual`, `/analytics`, `/library`)
+- **Visual Studio (`/visual`):** 4 interactive 60 FPS views — **Sonic Brain**, **2D Mood Radar**, **World Sound Map**, and **3D Vinyl Crate & Rainbow Color-Sorted Album Wall**.
+- **Analytics & Sonic DNA Profile (`/analytics`):** Listening hours, avg BPM/Valence/Arousal, Top Camelot Keys, Top Bespoke AI Vibes, Top Subgenres, 24/7 Personal Play-Count Tracker + Extended Streaming History JSON importer.
+- **Duplicate Edition Auditor (+ History & 1-Click Undo) & Track Healer:** Clean Deluxe/Remaster/Compilation clutter safely with **OG Liked** & **Play Count** awareness, undo any cleanup in 1 click, and heal greyed-out/unplayable tracks.
+- **Automatic Unliked-Song Sync:** Incremental and Full syncs automatically detect when you unlike songs on Spotify and prune them from your local library and live playlists.
+
+### 5. Self-Hosted Single-Container Architecture
+- **Node 24 LTS + built-in `node:sqlite` (WAL mode):** Single Docker container, zero external DB dependencies, 6 live-switching themes, 4 navigation layouts (with drag-to-resize sidebar), 4-step Setup Wizard (works on HTTPS or plain LAN HTTP), Full JSON Backups & Snapshots, and optional `scrypt` Passcode Lock.
 
 ---
 
 ## Quick Start (Docker Compose)
 
-Create a `docker-compose.yml` file anywhere on your homelab or server:
+Create a `docker-compose.yml` anywhere on your homelab or server:
 
 ```yaml
 services:
@@ -95,7 +103,8 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      - TZ=UTC
+      - PORT=3000
+      - DATA_DIR=/app/data
 ```
 
 Start it up:
@@ -104,7 +113,7 @@ Start it up:
 docker compose up -d
 ```
 
-Then open **`http://<your-server-ip>:8788`** in your browser — the built-in **Setup Wizard** walks you through creating a free Spotify Developer App, entering your Client ID & Secret, connecting Spotify, and syncing your Liked Songs.
+Open **`http://<your-server-ip>:8788`** in your browser — the built-in **Setup Wizard** guides you through creating a free Spotify Developer App, connecting Spotify, and syncing your Liked Songs.
 
 ---
 
@@ -112,10 +121,10 @@ Then open **`http://<your-server-ip>:8788`** in your browser — the built-in **
 
 - [Setup Guide](docs/SETUP_GUIDE.md) — Spotify Developer App setup & LAN HTTP / HTTPS OAuth
 - [Homelab Deployment](docs/HOMELAB_DEPLOY.md) — Docker Compose, persistent SQLite, reverse proxies & upgrades
-- [Enrichment Guide](docs/ENRICHMENT_GUIDE.md) — MusicBrainz, iTunes, Last.fm & AI Tagger (Gemini / Claude / OpenAI / Ollama)
-- [Playlist Rules](docs/PLAYLIST_RULES.md) — All 110+ presets, 10k overflow & True Unlike Sync
+- [Enrichment & Sonic DNA Guide](docs/ENRICHMENT_GUIDE.md) — Free Deep Sonic Scan (Deezer BPM), MusicBrainz, iTunes, Last.fm & Optional AI Deep Tagger
+- [Playlist Rules](docs/PLAYLIST_RULES.md) — All 160+ presets, 10k overflow & True Unlike Sync
 - [Rule Builder & Backups](docs/RULE_BUILDER_AND_BACKUPS.md) — Combination rules, curation filters & backup snapshots
-- [Suggestions Engine](docs/SUGGESTIONS_ENGINE.md) — Multi-source discovery, staging & Canonical Studio Album resolution
+- [Suggestions & Triage Guide](docs/SUGGESTIONS_ENGINE.md) — Multi-source discovery, Sonic Octagon (All-New), Triage Deck & Canonical Studio Album resolution
 - [Roadmap](ROADMAP.md) & [Changelog](CHANGELOG.md)
 
 ---
