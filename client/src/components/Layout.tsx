@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
-  Brain,
   Compass,
   Disc3,
   EyeOff,
@@ -12,6 +11,7 @@ import {
   ListMusic,
   Lock,
   Menu,
+  Orbit,
   Palette,
   PanelLeft,
   PanelLeftClose,
@@ -87,15 +87,17 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Overview of synced Liked Songs, enrichment coverage, and sync logs',
       icon: LayoutDashboard,
       end: true,
-      iconClass: '',
+      iconClass: 'text-emerald-400',
+      badgeClass: 'bg-emerald-500/15 border-emerald-500/25 shadow-emerald-500/10',
     },
     {
       to: '/playlists',
       label: 'Playlists',
-      tip: 'Manage unlimited live-syncing Spotify playlists, folders, and custom cover art',
+      tip: 'Manage unlimited live-syncing Spotify playlists, Sonic Octagon, and Playlist Inspector',
       icon: ListMusic,
       end: false,
-      iconClass: '',
+      iconClass: 'text-violet-400',
+      badgeClass: 'bg-violet-500/15 border-violet-500/25 shadow-violet-500/10',
     },
     {
       to: '/builder',
@@ -103,15 +105,17 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Build custom AND/OR playlist rules with curation filters and live preview',
       icon: SlidersHorizontal,
       end: false,
-      iconClass: '',
+      iconClass: 'text-cyan-400',
+      badgeClass: 'bg-cyan-500/15 border-cyan-500/25 shadow-cyan-500/10',
     },
     {
       to: '/discover',
       label: 'Discover',
-      tip: 'Multi-source track discovery (Deezer, ListenBrainz, Last.fm, AI) with 30s previews',
+      tip: 'Multi-source track discovery & Sonic Octagon (All-New) with 30s previews',
       icon: Compass,
       end: false,
       iconClass: 'text-amber-400',
+      badgeClass: 'bg-amber-500/15 border-amber-500/25 shadow-amber-500/10',
     },
     {
       to: '/triage',
@@ -120,6 +124,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       icon: Flame,
       end: false,
       iconClass: 'text-rose-400',
+      badgeClass: 'bg-rose-500/15 border-rose-500/25 shadow-rose-500/10',
     },
     {
       to: '/radar',
@@ -128,30 +133,34 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       icon: Disc3,
       end: false,
       iconClass: 'text-sky-400',
+      badgeClass: 'bg-sky-500/15 border-sky-500/25 shadow-sky-500/10',
     },
     {
       to: '/visual',
       label: 'Visual',
-      tip: 'Visual Studio: Sonic Brain mind map, World Sound Atlas, and 3D Vinyl Crate & Color Mosaic Wall',
-      icon: Brain,
+      tip: 'Visual Studio: Sonic Brain, 2D Mood Radar, and 3D Vinyl Crate & Color Wall',
+      icon: Orbit,
       end: false,
-      iconClass: 'text-emerald-400',
+      iconClass: 'text-fuchsia-400',
+      badgeClass: 'bg-fuchsia-500/15 border-fuchsia-500/25 shadow-fuchsia-500/10',
     },
     {
       to: '/library',
       label: 'Library',
-      tip: 'Search, filter, and manually tag your synced Liked Songs',
+      tip: 'Search, filter, sort by BPM/Energy/Valence, and manually tag your Liked Songs',
       icon: Library,
       end: false,
-      iconClass: '',
+      iconClass: 'text-teal-400',
+      badgeClass: 'bg-teal-500/15 border-teal-500/25 shadow-teal-500/10',
     },
     {
       to: '/analytics',
       label: 'Analytics',
-      tip: 'Library analytics, Duplicate Edition Auditor with Undo, and Track Healer',
+      tip: 'Sonic DNA profile, Duplicate Edition Auditor with Undo, and Track Healer',
       icon: BarChart3,
       end: false,
-      iconClass: '',
+      iconClass: 'text-indigo-400',
+      badgeClass: 'bg-indigo-500/15 border-indigo-500/25 shadow-indigo-500/10',
     },
     {
       to: '/settings',
@@ -159,7 +168,8 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Spotify account, themes, layout, enrichment, prefixes, play history, and backups',
       icon: Settings,
       end: false,
-      iconClass: '',
+      iconClass: 'text-slate-300',
+      badgeClass: 'bg-slate-500/15 border-slate-500/25 shadow-slate-500/10',
     },
     ...(!status?.setupCompleted
       ? [
@@ -170,6 +180,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
             icon: Wand2,
             end: false,
             iconClass: 'text-amber-400',
+            badgeClass: 'bg-amber-500/15 border-amber-500/25 shadow-amber-500/10',
           },
         ]
       : []),
@@ -186,20 +197,28 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
           title={compact ? `${item.label} — ${item.tip}` : item.tip}
           onClick={onClick}
           className={({ isActive }) =>
-            `flex items-center whitespace-nowrap shrink-0 ${
+            `group flex items-center whitespace-nowrap shrink-0 ${
               compact
-                ? 'justify-center px-2.5 py-2 text-sm'
+                ? 'justify-center p-1.5 text-sm'
                 : topbar
                 ? 'gap-1.5 px-2.5 py-1.5 text-xs'
-                : 'gap-2.5 px-3 py-2 text-sm'
-            } rounded-lg font-medium transition-colors ${
+                : 'gap-2.5 px-2.5 py-1.5 text-sm'
+            } rounded-xl font-medium transition-all ${
               isActive
-                ? 'bg-slate-800/90 text-white border border-slate-700/80'
-                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
+                ? 'bg-slate-800/95 text-white border border-slate-700/80 shadow-sm'
+                : 'text-slate-400 border border-transparent hover:bg-slate-800/50 hover:text-slate-100'
             }`
           }
         >
-          <Icon className={`${topbar ? 'h-3.5 w-3.5' : 'h-4 w-4'} shrink-0 ${item.iconClass}`} />
+          {topbar ? (
+            <Icon className={`h-3.5 w-3.5 shrink-0 ${item.iconClass}`} />
+          ) : (
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border shadow-sm transition-transform group-hover:scale-105 ${item.badgeClass}`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${item.iconClass}`} />
+            </span>
+          )}
           {!compact && <span className="truncate">{item.label}</span>}
         </NavLink>
       );
