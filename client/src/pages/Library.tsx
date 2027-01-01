@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpDown,
   Columns3,
   ExternalLink,
   Music,
+  Pause,
   Pencil,
+  Play,
   RefreshCw,
   Search,
   Sparkles,
@@ -51,6 +53,44 @@ export function Library() {
   const [data, setData] = useState<LibraryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const previewCacheRef = useRef<Map<string, string | null>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) audioRef.current.pause();
+    };
+  }, []);
+
+  const toggleTrackPreview = async (t: LibraryTrack) => {
+    if (playingId === t.id) {
+      audioRef.current?.pause();
+      setPlayingId(null);
+      return;
+    }
+    if (audioRef.current) audioRef.current.pause();
+    let url = previewCacheRef.current.get(t.id);
+    if (url === undefined) {
+      setLoadingPreviewId(t.id);
+      try {
+        const res = await api.getTriagePreview(t.primaryArtist, t.name);
+        url = res.previewUrl || null;
+        previewCacheRef.current.set(t.id, url);
+      } catch {
+        url = null;
+      } finally {
+        setLoadingPreviewId(null);
+      }
+    }
+    if (!url) return;
+    const audio = new Audio(url);
+    audio.volume = 0.7;
+    audio.onended = () => setPlayingId(null);
+    audioRef.current = audio;
+    audio.play().then(() => setPlayingId(t.id)).catch(() => setPlayingId(null));
+  };
   const [colsMenuOpen, setColsMenuOpen] = useState(false);
   const [compactRows, setCompactRows] = useState<boolean>(
     () => localStorage.getItem('spotilike_lib_compact') === '1'
@@ -646,6 +686,25 @@ export function Library() {
 
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          title={playingId === t.id ? 'Stop 30s preview' : 'Play 30s song preview'}
+                          disabled={loadingPreviewId === t.id}
+                          onClick={() => void toggleTrackPreview(t)}
+                          className={`rounded-lg p-1.5 transition cursor-pointer ${
+                            playingId === t.id
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : 'text-slate-400 hover:bg-slate-800 hover:text-emerald-400'
+                          }`}
+                        >
+                          {loadingPreviewId === t.id ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                          ) : playingId === t.id ? (
+                            <Pause className="h-3.5 w-3.5 fill-current" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                         <button
                           type="button"
                           title="Edit tags manually"

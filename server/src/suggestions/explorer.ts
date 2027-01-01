@@ -3,7 +3,11 @@ import { callAiPrompt } from '../enrichment/llm.js';
 import { getEnrichmentSettings } from '../enrichment/pipeline.js';
 import { getTrackSonicDna } from '../enrichment/sonicDna.js';
 import { formatSpotifyPlaylistTitle } from '../rules/syncPlaylists.js';
-import { canonicalTrackFingerprint, normalizeArtistSimple } from '../rules/filters.js';
+import {
+  canonicalTrackFingerprint,
+  normalizeArtistSimple,
+  normalizeCanonicalTitle,
+} from '../rules/filters.js';
 import { addTracksToSpotifyPlaylist, createSpotifyPlaylist } from '../spotify.js';
 import { resolveTrackToSpotify } from './resolver.js';
 
@@ -201,10 +205,49 @@ function parseJsonList(raw?: string | null): string[] {
 function isStudioAlbum(a: DzAlbum): boolean {
   const t = (a.title || '').toLowerCase();
   if (a.record_type && a.record_type !== 'album') return false;
-  if (/\b(live|greatest hits|best of|anthology|collection|compilation|karaoke|tribute|instrumental|remix)\b/i.test(t)) {
+  if (/\b(live|greatest hits|best of|anthology|collection|compilation|karaoke|tribute|instrumental|remix|acoustic sessions|unplugged|commentary|demo)\b/i.test(t)) {
     return false;
   }
   return true;
+}
+
+const EDITION_PENALTY_RE =
+  /\b(deluxe|remaster|remastered|expanded|anniversary|special edition|bonus|super deluxe|complete edition|collector|legacy edition|platinum edition|tour edition|reissue)\b/i;
+
+function canonicalAlbumKey(title: string, artist: string): string {
+  return `${normalizeCanonicalTitle(title)}::${normalizeArtistSimple(artist)}`;
+}
+
+/**
+ * Deduplicates multiple editions of the same album (e.g. "21" vs "21 (Deluxe Edition)" vs "21 - Remastered")
+ * and always keeps the cleanest original studio edition.
+ */
+function dedupCanonicalStudioAlbums(albums: DzAlbum[], artistName: string): DzAlbum[] {
+  const groups = new Map<string, DzAlbum[]>();
+  for (const a of albums) {
+    if (!isStudioAlbum(a)) continue;
+    const key = canonicalAlbumKey(a.title, artistName);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(a);
+  }
+  const winners: DzAlbum[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => {
+      const penA = EDITION_PENALTY_RE.test(a.title) ? 1 : 0;
+      const penB = EDITION_PENALTY_RE.test(b.title) ? 1 : 0;
+      if (penA !== penB) return penA - penB;
+      if (a.title.length !== b.title.length) return a.title.length - b.title.length;
+      return (b.fans || 0) - (a.fans || 0);
+    });
+    const best = list[0];
+    // Strip trailing "(Deluxe Edition)" / "- Remastered" cleanly if only a remaster existed on Deezer
+    const cleanTitle = best.title
+      .replace(/\s*[-–—]\s*(\d{4}\s+)?(remaster(ed)?|deluxe|expanded|anniversary|special|bonus).*$/i, '')
+      .replace(/\s*[\(\[]([^)\]]*(deluxe|remaster|expanded|anniversary|special edition|bonus|explicit|clean)[^)\]]*)[\)\]]/gi, '')
+      .trim();
+    winners.push({ ...best, title: cleanTitle || best.title });
+  }
+  return winners;
 }
 
 function buildLibraryIndexes(allTracks: TrackRecord[]) {
@@ -312,7 +355,7 @@ export async function runSimilarityExplore(options: {
     centerGenres = Array.from(lib.artistGenres.get(ak) || []).slice(0, 4);
     centerInLib = lib.albumCount.get(`${centerTitle.toLowerCase().trim()}::${ak}`) || 0;
     centerSubtitle = `${centerArtist?.name || artistHint || 'Album'}${centerYear ? ` · ${centerYear}` : ''}`;
-    seenAlbumKeys.add(`${centerTitle.toLowerCase().trim()}::${ak}`);
+    seenAlbumKeys.add(canonicalAlbumKey(centerTitle, centerArtist?.name || artistHint));
   } else if (kind === 'track') {
     const searchQ = artistHint ? `${query} ${artistHint}` : query;
     const res = await deezerJson<{ data?: DzTrack[] }>(
@@ -533,9 +576,9 @@ export async function runSimilarityExplore(options: {
       }
     }
 
-    // Same-Artist Companion Albums (deduped studio albums sorted by era proximity if album mode)
+    // Same-Artist Companion Albums (deduped canonical studio albums — e.g. Adele: 19, 21, 25, 30)
     if (ownAlbumsRes?.data) {
-      const studioOwn = ownAlbumsRes.data.filter(isStudioAlbum);
+      const studioOwn = dedupCanonicalStudioAlbums(ownAlbumsRes.data, centerArtist.name);
       studioOwn.sort((a, b) => {
         if (centerYear) {
           const da = Math.abs((parseYear(a.release_date) || centerYear) - centerYear);
@@ -547,12 +590,12 @@ export async function runSimilarityExplore(options: {
 
       const ak = normalizeArtistSimple(centerArtist.name);
       for (const alb of studioOwn) {
-        if (similarAlbums.length >= 5) break;
-        const key = `${alb.title.toLowerCase().trim()}::${ak}`;
+        if (similarAlbums.length >= 6) break;
+        const key = canonicalAlbumKey(alb.title, centerArtist.name);
         if (seenAlbumKeys.has(key)) continue;
         seenAlbumKeys.add(key);
         const yr = parseYear(alb.release_date);
-        const inLib = lib.albumCount.get(key) || 0;
+        const inLib = lib.albumCount.get(`${alb.title.toLowerCase().trim()}::${ak}`) || 0;
         const eraNote =
           centerYear && yr
             ? Math.abs(yr - centerYear) <= 3
@@ -619,9 +662,9 @@ export async function runSimilarityExplore(options: {
         topTrack: topT ? { title: topT.title, previewUrl: topT.preview || null } : undefined,
       });
 
-      // Add Cross-Artist Similar Albums (1–2 best studio albums per top related artist)
+      // Add Cross-Artist Similar Albums (1–2 best canonical studio albums per top related artist)
       if (detail) {
-        const studioRel = detail.albums.filter(isStudioAlbum);
+        const studioRel = dedupCanonicalStudioAlbums(detail.albums, ra.name);
         studioRel.sort((a, b) => {
           if (centerYear) {
             const da = Math.abs((parseYear(a.release_date) || centerYear) - centerYear);
@@ -632,11 +675,11 @@ export async function runSimilarityExplore(options: {
         });
         for (const alb of studioRel.slice(0, 2)) {
           if (similarAlbums.length >= 12) break;
-          const albKey = `${alb.title.toLowerCase().trim()}::${ak}`;
+          const albKey = canonicalAlbumKey(alb.title, ra.name);
           if (seenAlbumKeys.has(albKey)) continue;
           seenAlbumKeys.add(albKey);
           const yr = parseYear(alb.release_date);
-          const albInLib = lib.albumCount.get(albKey) || 0;
+          const albInLib = lib.albumCount.get(`${alb.title.toLowerCase().trim()}::${ak}`) || 0;
           similarAlbums.push({
             id: `dz-alb-${alb.id}`,
             title: alb.title,
@@ -972,11 +1015,12 @@ export async function buildDiscoverHome(forceRefresh = false): Promise<DiscoverH
             });
             break;
           }
-          const bestAlb = (albRes?.data || []).find(isStudioAlbum);
+          const cleanAlbs = dedupCanonicalStudioAlbums(albRes?.data || [], ra.name);
+          const bestAlb = cleanAlbs[0];
           if (bestAlb && recommendedAlbums.length < 10) {
             const ak = normalizeArtistSimple(ra.name);
-            const albKey = `${bestAlb.title.toLowerCase().trim()}::${ak}`;
-            if (!seenAlb.has(albKey) && (lib.albumCount.get(albKey) || 0) === 0) {
+            const albKey = canonicalAlbumKey(bestAlb.title, ra.name);
+            if (!seenAlb.has(albKey) && (lib.albumCount.get(`${bestAlb.title.toLowerCase().trim()}::${ak}`) || 0) === 0) {
               seenAlb.add(albKey);
               const plContext = managed[0]?.name;
               recommendedAlbums.push({
