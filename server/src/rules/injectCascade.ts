@@ -40,6 +40,24 @@ export interface PlaylistDnaFingerprint {
   topVibes: string[];
 }
 
+/**
+ * Turns poetic preset titles like "Espresso & Sunrise" + "Warm breakfast & morning coffee soundtrack — Acoustic, Folk, Soul, Jazz"
+ * into clean sonic search keywords ("morning coffee acoustic folk soul jazz") so public playlist scanners don't match pop hit song titles.
+ */
+function deriveSonicDnaQuery(name: string, description: string): string {
+  const cleanDesc = description
+    .replace(/[—–-]/g, ' ')
+    .replace(/\b(warm|gentle|soundtrack|music|songs|tracks|cuts|and|the|for|with|from|your|into|that|this|all|pure|only|zero|plans|boost|draw|clean|line|between|mode|evening)\b/gi, ' ')
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const words = cleanDesc.split(' ').filter((w) => w.length >= 3);
+  if (words.length >= 3) {
+    return words.slice(0, 6).join(' ');
+  }
+  return name;
+}
+
 export async function previewCascadeInject(
   playlistId: string,
   options: {
@@ -105,7 +123,17 @@ export async function previewCascadeInject(
   );
 
   const count = Math.min(30, Math.max(5, options.count || 10));
-  const query = (options.query || filters.autoInfuseQuery || record.name).trim();
+  // Build a clean sonic query so poetic titles like "Espresso & Sunrise" don't collide with pop song titles
+  const rawQuery = (options.query || filters.autoInfuseQuery || record.name).trim();
+  const sonicFallback =
+    playlistDna.topGenres.length > 0
+      ? `${rawQuery} ${playlistDna.topGenres.slice(0, 2).join(' ')}`
+      : rawQuery;
+  const query = rawQuery;
+  const dnaSearchQuery =
+    rawQuery.toLowerCase() === record.name.toLowerCase() && record.description
+      ? deriveSonicDnaQuery(record.name, record.description)
+      : sonicFallback;
   const enrichSettings = getEnrichmentSettings();
   const hasAi = enrichSettings.ai.provider !== 'none';
 
@@ -137,12 +165,12 @@ export async function previewCascadeInject(
   };
 
   if (options.stage1Source === 'free' || options.stage1Source === 'both') {
-    const report = await runPublicPlaylistDnaScan(query, allTracks, {
+    const report = await runPublicPlaylistDnaScan(dnaSearchQuery, allTracks, {
       sources: { deezer: true, listenbrainz: true, spotify: false },
-      depth: 'quick',
+      depth: count >= 20 ? 'deep' : 'quick',
       hideUnofficialCovers: true,
     });
-    for (const d of report.newDiscoveries.slice(0, count * 3)) {
+    for (const d of report.newDiscoveries.slice(0, Math.min(65, count * 3))) {
       pushRaw({
         title: d.title,
         artist: d.artist,
@@ -158,14 +186,16 @@ export async function previewCascadeInject(
   }
 
   if ((options.stage1Source === 'ai' || options.stage1Source === 'both') && hasAi) {
+    // Over-harvest ~2.4x raw candidates so Stage 2 AI Deep Verify still yields the full requested count
+    const aiTarget = Math.min(60, Math.max(25, Math.ceil(count * 2.4)));
     const aiHits = await suggestTracksWithAi(
       enrichSettings.ai,
       seeds,
-      Math.min(35, count * 2),
+      aiTarget,
       45,
       {
         name: query,
-        description: `${record.description || ''} Target DNA: ~${playlistDna.avgBpm} BPM, Valence ${playlistDna.avgValence}, Arousal ${playlistDna.avgArousal}, Vibes: ${playlistDna.topVibes.join(', ')}`,
+        description: `${record.description || ''} | Target Sonic DNA: ~${playlistDna.avgBpm} BPM, Valence ${playlistDna.avgValence}, Arousal ${playlistDna.avgArousal}, Top Genres: ${playlistDna.topGenres.join(', ')}, Vibes: ${playlistDna.topVibes.join(', ')}. Match the playlist's sonic mood & genre strictly — do NOT match literal title puns.`,
       }
     );
     for (const h of aiHits) {
@@ -193,8 +223,9 @@ export async function previewCascadeInject(
   }
 
   // --- STAGE 2A: FREE PROGRESSIVE CASCADE (Real Deezer BPM alignment — 0 AI tokens) ---
+  const bpmLimit = Math.min(55, Math.max(30, Math.ceil(count * 2.2)), rawPool.length);
   const bpmChecked = await Promise.all(
-    rawPool.slice(0, Math.min(30, rawPool.length)).map(async (c) => {
+    rawPool.slice(0, bpmLimit).map(async (c) => {
       let bpm = c.bpm;
       if (!bpm) {
         bpm = await lookupDeezerBpm(c.artist, c.title).catch(() => null);
@@ -220,10 +251,11 @@ export async function previewCascadeInject(
   let survivors = bpmChecked.filter((c) => c.fitScore >= 45).sort((a, b) => b.fitScore - a.fitScore);
   let verifiedBy: 'free_cascade' | 'ai_deep' = 'free_cascade';
 
-  // --- STAGE 2B: OPTIONAL AI DEEP VERIFY (1 single batch call for top ~24 survivors) ---
+  // --- STAGE 2B: OPTIONAL AI DEEP VERIFY (1 single batch call for up to ~48 survivors) ---
   if (options.stage2Verify === 'ai_deep' && hasAi && survivors.length > 0) {
     try {
-      const batch = survivors.slice(0, 24);
+      const verifyBatchSize = Math.min(48, Math.max(24, Math.ceil(count * 1.9)));
+      const batch = survivors.slice(0, verifyBatchSize);
       const listText = batch
         .map((c, idx) => `${idx}: "${c.title}" by ${c.artist}${c.bpm ? ` (${c.bpm} BPM)` : ''}`)
         .join('\n');

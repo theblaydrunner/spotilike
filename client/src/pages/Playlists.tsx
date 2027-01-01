@@ -126,6 +126,20 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
   const [creatingDraft, setCreatingDraft] = useState(false);
   const [scanningDraftDna, setScanningDraftDna] = useState(false);
 
+  const derivePresetDnaQuery = (name: string, description: string): string => {
+    const cleaned = (description || '')
+      .replace(/[—–-]/g, ' ')
+      .replace(
+        /\b(warm|gentle|soundtrack|music|songs|tracks|cuts|and|the|for|with|from|your|into|that|this|all|pure|only|zero|plans|boost|draw|clean|line|between|mode|evening)\b/gi,
+        ' '
+      )
+      .replace(/[^a-z0-9\s]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = cleaned.split(' ').filter((w) => w.length >= 3);
+    return words.length >= 3 ? words.slice(0, 6).join(' ') : name;
+  };
+
   const openCreateModalForPreset = (preset: PlaylistPreset) => {
     const defaultCap = preset.filters?.maxTracks ?? (preset.matchCount > 60 ? 50 : 0);
     setCreateDraft({
@@ -146,7 +160,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       stage1Mode: 'dna',
       stage2Mode: 'free',
       dnaConsensusMode: 'off',
-      dnaConsensusQuery: preset.name,
+      dnaConsensusQuery: derivePresetDnaQuery(preset.name, preset.description),
       dnaConsensusTrackIds: [],
       dnaPreviewStats: null,
       availableMatches: preset.matchCount,
@@ -268,7 +282,10 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         try {
           const preview = await api.previewInjectSongs(created.playlist.id, {
             count: totalInject,
-            query: createDraft.name.trim(),
+            query:
+              createDraft.dnaConsensusMode !== 'off' && createDraft.dnaConsensusQuery.trim()
+                ? createDraft.dnaConsensusQuery.trim()
+                : derivePresetDnaQuery(createDraft.name.trim(), createDraft.description),
             stage1Source: createDraft.stage1Mode === 'dna' ? 'free' : createDraft.stage1Mode,
             stage2Verify: createDraft.stage2Mode === 'ai' ? 'ai_deep' : 'free',
           });

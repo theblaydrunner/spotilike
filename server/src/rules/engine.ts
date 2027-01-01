@@ -474,14 +474,35 @@ export function evaluatePlaylistWithCuration(
   let baseMatched = evaluatePlaylistRule(rule, allTracks, options?.now);
   const relevanceScores = computeRuleRelevanceScores(rule, baseMatched);
 
-  // Public Playlist DNA Consensus Blending (v2.9.0)
+  // Public Playlist DNA Consensus Blending (v2.9.0 + v2.9.1 Sonic Sanity Gate)
   const dnaMode = options?.filters?.dnaConsensusMode;
   const dnaIds = options?.filters?.dnaConsensusTrackIds;
   if (dnaMode && dnaMode !== 'off' && Array.isArray(dnaIds) && dnaIds.length > 0) {
     const dnaSet = new Set(dnaIds);
     if (dnaMode === 'amalgamate') {
       const present = new Set(baseMatched.map((t) => t.id));
-      const extras = allTracks.filter((t) => dnaSet.has(t.id) && !present.has(t.id));
+      // Build a sonic/genre profile of baseMatched so off-vibe Top-50 leaks (e.g. Eminem in Morning Coffee) are blocked
+      const baseGenres = new Set<string>();
+      const baseMoods = new Set<string>();
+      let sumArousal = 0;
+      for (const bt of baseMatched) {
+        for (const g of parseList(bt.genres_json)) baseGenres.add(g.toLowerCase());
+        for (const m of parseList(bt.moods_json)) baseMoods.add(m.toLowerCase());
+        sumArousal += getTrackSonicDna(bt).arousal;
+      }
+      const avgArousal = baseMatched.length > 0 ? sumArousal / baseMatched.length : 0.5;
+      const enforceGate = baseMatched.length >= 10;
+
+      const extras = allTracks.filter((t) => {
+        if (!dnaSet.has(t.id) || present.has(t.id)) return false;
+        if (!enforceGate) return true;
+        const tGenres = parseList(t.genres_json).map((g) => g.toLowerCase());
+        const tMoods = parseList(t.moods_json).map((m) => m.toLowerCase());
+        const genreOverlap = tGenres.some((g) => baseGenres.has(g));
+        const moodOverlap = tMoods.some((m) => baseMoods.has(m));
+        const arousalDiff = Math.abs(getTrackSonicDna(t).arousal - avgArousal);
+        return (genreOverlap && arousalDiff <= 0.35) || (moodOverlap && arousalDiff <= 0.25);
+      });
       if (extras.length > 0) {
         baseMatched = [...baseMatched, ...extras];
       }
