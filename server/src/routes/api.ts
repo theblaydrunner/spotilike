@@ -6,9 +6,12 @@ import {
 } from '../analytics.js';
 import { runPlaylistArchiveSnapshot } from '../archiver.js';
 import {
+  checkUnlockRateLimit,
   clearSessionCookie,
+  clearUnlockFailures,
   isPasscodeEnabled,
   isRequestUnlocked,
+  recordUnlockFailure,
   requireUnlockedMiddleware,
   setAppPasscode,
   setSessionCookie,
@@ -183,12 +186,22 @@ apiRouter.post('/lock/unlock', (req, res) => {
     res.json({ ok: true, unlocked: true });
     return;
   }
+  const ip = req.ip || 'unknown';
+  const rl = checkUnlockRateLimit(ip);
+  if (!rl.allowed) {
+    res.status(429).json({
+      error: `Too many failed attempts. Try again in ${rl.retryAfterSec || 60}s.`,
+    });
+    return;
+  }
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
   const stored = getSetting('app_passcode_hash') || '';
   if (!verifyPasscode(passcode, stored)) {
+    recordUnlockFailure(ip);
     res.status(401).json({ error: 'Incorrect passcode.' });
     return;
   }
+  clearUnlockFailures(ip);
   setSessionCookie(res);
   res.json({ ok: true, unlocked: true });
 });

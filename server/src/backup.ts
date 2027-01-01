@@ -16,6 +16,8 @@ const SENSITIVE_SETTING_KEYS = new Set([
   'spotify_client_secret',
   'lastfm_api_key',
   'ai_api_key',
+  'session_signing_secret',
+  'app_passcode_hash',
 ]);
 
 export interface SpotilikeBackupPayload {

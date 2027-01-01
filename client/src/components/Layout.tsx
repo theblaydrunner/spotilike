@@ -720,9 +720,11 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                 />
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-base font-semibold tracking-tight text-white">spotilike</span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
-                    v{status?.version || '1.7.0'}
-                  </span>
+                  {status?.version && (
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                      v{status.version}
+                    </span>
+                  )}
                 </div>
               </Link>
 
@@ -821,9 +823,11 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
                     <span className="text-base font-semibold tracking-tight text-white">
                       spotilike
                     </span>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
-                      v{status?.version || '1.6.0'}
-                    </span>
+                    {status?.version && (
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                        v{status.version}
+                      </span>
+                    )}
                   </div>
                 )}
               </Link>

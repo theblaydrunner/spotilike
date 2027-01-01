@@ -299,9 +299,9 @@ export function DiscoverHome({ onOpenExplore, onJumpTab }: DiscoverHomeProps) {
                   return (
                     <div
                       key={tr.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#131822] p-3 transition hover:border-sky-500/40"
+                      className="flex min-w-0 overflow-hidden items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#131822] p-3 transition hover:border-sky-500/40"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
                         {tr.coverUrl ? (
                           <img
                             src={tr.coverUrl}
@@ -313,18 +313,20 @@ export function DiscoverHome({ onOpenExplore, onJumpTab }: DiscoverHomeProps) {
                             <Music className="h-4 w-4" />
                           </div>
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
+                            title={tr.title}
                             onClick={() => onOpenExplore('track', tr.title, tr.artist)}
-                            className="block truncate text-xs font-semibold text-white hover:text-sky-300 text-left cursor-pointer"
+                            className="block w-full truncate text-xs font-semibold text-white hover:text-sky-300 text-left cursor-pointer"
                           >
                             {tr.title}
                           </button>
                           <button
                             type="button"
+                            title={tr.artist}
                             onClick={() => onOpenExplore('artist', tr.artist)}
-                            className="block truncate text-[11px] text-slate-300 hover:text-emerald-400 text-left cursor-pointer"
+                            className="block w-full truncate text-[11px] text-slate-300 hover:text-emerald-400 text-left cursor-pointer"
                           >
                             {tr.artist}
                           </button>

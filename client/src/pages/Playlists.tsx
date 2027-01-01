@@ -312,11 +312,11 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       setCreatingDraft(false);
     }
   };
-  // Smart Discovery Infusion modal state
+  // Growth-Triggered Auto-Inject Schedule modal state
   const [infusePlaylist, setInfusePlaylist] = useState<ManagedPlaylist | null>(null);
   const [infuseCount, setInfuseCount] = useState(10);
   const [infuseQuery, setInfuseQuery] = useState('');
-  const [infuseSource, setInfuseSource] = useState<'both' | 'ai' | 'dna'>('both');
+  const [infuseSource, setInfuseSource] = useState<'both' | 'ai' | 'dna'>('dna');
   const [autoInfuseEnabled, setAutoInfuseEnabled] = useState(false);
   const [autoInfuseMinNewLikes, setAutoInfuseMinNewLikes] = useState(50);
   const [infuseBusy, setInfuseBusy] = useState(false);
@@ -326,38 +326,11 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     setInfusePlaylist(pl);
     setInfuseCount(pl.filters?.autoInfuseCount || 10);
     setInfuseQuery(pl.filters?.autoInfuseQuery || pl.name);
-    setInfuseSource(
-      pl.filters?.autoInfuseSource ||
-        (status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
-          ? 'both'
-          : 'dna')
-    );
+    // Default to 100% Free Public DNA ('dna') so background Auto-Inject never burns AI tokens without opt-in
+    setInfuseSource(pl.filters?.autoInfuseSource || 'dna');
     setAutoInfuseEnabled(Boolean(pl.filters?.autoInfuseEnabled));
     setAutoInfuseMinNewLikes(pl.filters?.autoInfuseMinNewLikes || 50);
     setInfuseNotice(null);
-  };
-
-  const handleInfuseNow = async () => {
-    if (!infusePlaylist) return;
-    setInfuseBusy(true);
-    setInfuseNotice(null);
-    setError(null);
-    try {
-      const res = await api.infusePlaylist(
-        infusePlaylist.id,
-        infuseCount,
-        infuseQuery.trim(),
-        infuseSource
-      );
-      setInfuseNotice(
-        `Infused ${res.infusedCount} fresh track${res.infusedCount === 1 ? '' : 's'} into "${infusePlaylist.name}" on Spotify (source: ${res.sourceUsed || infuseSource})!`
-      );
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Infusion failed');
-    } finally {
-      setInfuseBusy(false);
-    }
   };
 
   const handleSaveAutoInfuse = async () => {
@@ -669,7 +642,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Sonic Octagon
+                  Octagon (My Likes)
                 </button>
                 <button
                   type="button"
@@ -868,7 +841,10 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   </div>
 
                   {pl.rule.category !== 'latest' && pl.rule.category !== 'randomized' && (
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                    <label
+                      title="Warning: When enabled, removing a song from this playlist inside Spotify will also UNLIKE it from your Spotify Liked Songs!"
+                      className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300 hover:text-amber-300"
+                    >
                       <input
                         type="checkbox"
                         checked={pl.unlikeSync}
@@ -2112,7 +2088,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
         />
       )}
 
-      {/* Smart Discovery Infusion & Auto-Infuse Modal */}
+      {/* Growth-Triggered Auto-Inject Schedule Modal */}
       {infusePlaylist && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl space-y-5">
@@ -2120,12 +2096,13 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
               <div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-white">
                   <Dna className="h-4 w-4 text-emerald-400" />
-                  Infuse Discoveries: {infusePlaylist.name}
+                  Auto-Inject Schedule: {infusePlaylist.name}
                 </h2>
                 <p className="mt-1 text-xs text-slate-400">
-                  Curated playlists start with your own Liked Songs. Use Infusion to inject fresh
-                  unowned crowd favorites on-demand — or automatically whenever your Liked Songs
-                  library grows.
+                  Automatically inject fresh unowned songs whenever your Liked Songs library grows.
+                  (For manual one-time injection with 30s previews &amp; per-stage AI controls, use
+                  the <strong className="text-emerald-300">+ Inject Songs</strong> button on the
+                  card.)
                 </p>
               </div>
               <button
@@ -2146,20 +2123,20 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Discovery Source
+                  Background Discovery Source
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
                   {(
                     [
-                      { id: 'both', label: 'AI + DNA (Best)' },
-                      { id: 'ai', label: 'AI Curator Only' },
-                      { id: 'dna', label: 'Public DNA Only' },
+                      { id: 'dna', label: 'Free DNA (0 tok)' },
+                      { id: 'ai', label: 'AI (~1 call/run)' },
+                      { id: 'both', label: 'Both (~1 call/run)' },
                     ] as const
                   ).map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={opt.id === 'ai' && !hasAi}
+                      disabled={(opt.id === 'ai' || opt.id === 'both') && !hasAi}
                       onClick={() => setInfuseSource(opt.id)}
                       className={`rounded-xl border px-2.5 py-2 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${
                         infuseSource === opt.id
@@ -2175,7 +2152,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
               <div>
                 <label className="block text-xs font-medium text-slate-300">
-                  Discovery Theme Query (Public Playlist DNA)
+                  Discovery Theme Query
                 </label>
                 <input
                   type="text"
@@ -2188,7 +2165,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-300">
-                    New Songs Per Infusion
+                    New Songs Per Trigger
                   </label>
                   <select
                     value={infuseCount}
@@ -2204,7 +2181,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-300">
-                    Auto-Infuse Growth Threshold
+                    Growth Threshold
                   </label>
                   <select
                     value={autoInfuseMinNewLikes}
@@ -2227,12 +2204,11 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 />
                 <div className="text-xs">
                   <div className="font-semibold text-white">
-                    Enable Automatic Growth-Triggered Infusion
+                    Enable Automatic Growth-Triggered Injection
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-400">
-                    Automatically re-scans Playlist DNA and infuses +{infuseCount} fresh discoveries
-                    once you&apos;ve added {autoInfuseMinNewLikes} new Liked Songs since the last
-                    infusion.
+                    Automatically adds +{infuseCount} fresh songs once you&apos;ve liked{' '}
+                    {autoInfuseMinNewLikes} new tracks since the last run.
                   </div>
                 </div>
               </label>
@@ -2241,20 +2217,22 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
               <button
                 type="button"
-                disabled={infuseBusy}
-                onClick={handleSaveAutoInfuse}
-                className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                onClick={() => {
+                  const target = infusePlaylist;
+                  setInfusePlaylist(null);
+                  setInjectTarget(target);
+                }}
+                className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
               >
-                Save Auto-Infuse Settings
+                Open Manual Inject &amp; Preview →
               </button>
               <button
                 type="button"
-                disabled={infuseBusy || !status?.spotifyConnected}
-                onClick={handleInfuseNow}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
+                disabled={infuseBusy}
+                onClick={handleSaveAutoInfuse}
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
               >
-                <Dna className="h-3.5 w-3.5" />
-                {infuseBusy ? 'Infusing...' : `Infuse +${infuseCount} New Songs Now`}
+                Save Auto-Inject Schedule
               </button>
             </div>
           </div>

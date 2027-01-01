@@ -21,7 +21,25 @@ if (backfilled > 0) {
 
 const app = express();
 app.set('trust proxy', true);
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, cb) {
+      // Allow same-origin / non-browser requests (no Origin header)
+      if (!origin) return cb(null, true);
+      if (config.publicUrl && origin.startsWith(config.publicUrl)) return cb(null, true);
+      // Allow localhost, 127.0.0.1, and RFC1918 LAN dev/homelab origins
+      if (
+        /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(
+          origin
+        )
+      ) {
+        return cb(null, true);
+      }
+      return cb(new Error('Origin not allowed by Spotilike CORS policy'));
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '50mb' }));
 
 app.use('/api', apiRouter);

@@ -98,16 +98,48 @@ export function clearSessionCookie(res: Response): void {
   );
 }
 
+// Simple in-memory per-IP brute-force guard for passcode unlock (max 5 failures / 60s)
+const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
+
+export function checkUnlockRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  const now = Date.now();
+  const entry = unlockAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    return { allowed: true };
+  }
+  if (entry.count >= 5) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { allowed: true };
+}
+
+export function recordUnlockFailure(ip: string): void {
+  const now = Date.now();
+  const entry = unlockAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    unlockAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
+  } else {
+    entry.count += 1;
+  }
+}
+
+export function clearUnlockFailures(ip: string): void {
+  unlockAttempts.delete(ip);
+}
+
 export function requireUnlockedMiddleware(
   req: Request,
   res: Response,
   next: NextFunction
 ): void {
   if (!isPasscodeEnabled()) return next();
+  // SECURITY: Never exempt /lock/passcode — changing/removing the passcode requires an unlocked session!
   if (
     req.path === '/health' ||
     req.path === '/auth/callback' ||
-    req.path.startsWith('/lock/')
+    req.path === '/lock/status' ||
+    req.path === '/lock/unlock' ||
+    req.path === '/lock/logout'
   ) {
     return next();
   }

@@ -1245,43 +1245,19 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           )}
         </div>
 
-        {/* SECTION 3: OPTIONAL COMMUNITY TAGS (LAST.FM) */}
-        <div className="rounded-2xl border border-slate-800 bg-[#131822] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
-                <span>3. Last.fm Community Tags &amp; Similarity</span>
-                <SettingTip
-                  impact="Nice-to-Have"
-                  text="Purpose: Adds crowd-sourced Last.fm track tags and unlocks Last.fm similarity in Discover. Needed? Optional — safe to skip if you already use AI or are happy with iTunes + MusicBrainz + Deezer."
-                />
-              </div>
-              <div className="text-xs text-slate-400">
-                Optional free API key for extra community subgenres &amp; Discover similarity.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleTestLastfm}
-              disabled={testingLastfm}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 cursor-pointer"
-            >
-              <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-              {testingLastfm ? 'Testing...' : 'Test Last.fm'}
-            </button>
-          </div>
-          <input
-            type="password"
-            value={lastfmApiKey}
-            onChange={(e) => setLastfmApiKey(e.target.value)}
-            placeholder={hasLastfmKey ? '•••••••• (saved — leave blank to keep)' : 'Paste Last.fm API Key (optional)'}
-            className="w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
-          />
-          {lastfmTest && (
-            <div className={`text-xs ${lastfmTest.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {lastfmTest.message}
-            </div>
-          )}
+        {/* Last.fm API Key Pointer (Deduplicated — managed in Connections & API Keys) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-[#131822] px-5 py-3.5 text-xs text-slate-400">
+          <span>
+            <strong className="text-slate-200">Optional Last.fm Community Tags:</strong>{' '}
+            {hasLastfmKey ? 'Connected & active.' : 'Not configured (optional).'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSettingsTab('account')}
+            className="font-semibold text-emerald-400 hover:underline cursor-pointer"
+          >
+            Manage API Keys →
+          </button>
         </div>
 
         <div className="flex items-center justify-end gap-3">

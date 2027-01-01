@@ -663,13 +663,13 @@ export function SimilarityExplorer({
                       return (
                         <div
                           key={tr.id}
-                          className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 transition ${
+                          className={`flex min-w-0 overflow-hidden items-center justify-between gap-2.5 rounded-xl border p-2.5 transition ${
                             isChecked
                               ? 'border-emerald-500/50 bg-emerald-500/10'
                               : 'border-slate-800/80 bg-[#0B0E14] hover:border-slate-700'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
                             {!isLiked && (
                               <input
                                 type="checkbox"
@@ -689,15 +689,16 @@ export function SimilarityExplorer({
                                 <Music className="h-4 w-4" />
                               </div>
                             )}
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <button
                                 type="button"
+                                title={tr.title}
                                 onClick={() => void runExplore('track', tr.title, tr.artist)}
-                                className="block truncate text-left text-xs font-semibold text-white hover:text-emerald-300 cursor-pointer"
+                                className="block w-full truncate text-left text-xs font-semibold text-white hover:text-emerald-300 cursor-pointer"
                               >
                                 {tr.title}
                               </button>
-                              <div className="truncate text-[10px] text-slate-400">
+                              <div title={tr.reason} className="truncate text-[10px] text-slate-400">
                                 {tr.reason}
                               </div>
                             </div>
@@ -1001,9 +1002,9 @@ export function SimilarityExplorer({
                   {result.similarTracks.map((tr) => (
                     <div
                       key={tr.id}
-                      className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-800/80 bg-[#0B0E14] p-2.5 hover:border-sky-500/40 transition"
+                      className="flex min-w-0 overflow-hidden items-center justify-between gap-2.5 rounded-xl border border-slate-800/80 bg-[#0B0E14] p-2.5 hover:border-sky-500/40 transition"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         {tr.coverUrl ? (
                           <img
                             src={tr.coverUrl}
@@ -1015,11 +1016,12 @@ export function SimilarityExplorer({
                             <Music className="h-4 w-4" />
                           </div>
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
+                            title={tr.title}
                             onClick={() => void runExplore('track', tr.title, tr.artist)}
-                            className="block truncate text-xs font-semibold text-white hover:text-sky-300 text-left cursor-pointer"
+                            className="block w-full truncate text-xs font-semibold text-white hover:text-sky-300 text-left cursor-pointer"
                           >
                             {tr.title}
                           </button>

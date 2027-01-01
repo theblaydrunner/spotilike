@@ -322,7 +322,8 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
         </div>
       </div>
 
-      {/* Playlist Generators Grid */}
+      {/* Playlist Generators Preview Grid (shown before first Spotify connection) */}
+      {!status?.spotifyConnected && (
       <div>
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -363,6 +364,7 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }

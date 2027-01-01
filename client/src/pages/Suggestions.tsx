@@ -124,10 +124,8 @@ export function Suggestions({ status }: SuggestionsProps) {
 
   useEffect(() => {
     if (status?.enrichmentSummary.hasLastfmKey) setUseLastfm(true);
-    if (status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none') {
-      setUseAi(true);
-    }
-  }, [status?.enrichmentSummary.hasLastfmKey, status?.enrichmentSummary.aiProvider]);
+    // Keep AI strictly opt-in (false by default) so Discover never silently spends AI tokens
+  }, [status?.enrichmentSummary.hasLastfmKey]);
 
   useEffect(() => {
     api
@@ -302,65 +300,65 @@ export function Suggestions({ status }: SuggestionsProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
             Discover &amp; Suggestions Engine
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Stage unowned tracks from Deezer, Last.fm &amp; AI with 30s previews, strict fuzzy
-            dedup, and Canonical Studio Album resolution.
+            Explore personalized picks, Artist Deep-Dives &amp; Electric Web, multi-source staging,
+            and Sonic Octagon.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-[#131822] p-1">
+        <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-slate-800 bg-[#131822] p-1">
           <button
             type="button"
             onClick={() => setTab('home')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
               tab === 'home'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <Home className="h-3.5 w-3.5" />
-            Discover Home
+            <Home className="h-3.5 w-3.5 shrink-0" />
+            Home
           </button>
           <button
             type="button"
             onClick={() => setTab('explore')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
               tab === 'explore'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <Network className="h-3.5 w-3.5" />
-            Artist &amp; Web Explorer
+            <Network className="h-3.5 w-3.5 shrink-0" />
+            Artist &amp; Web
           </button>
           <button
             type="button"
             onClick={() => setTab('tracks')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
               tab === 'tracks'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <Compass className="h-3.5 w-3.5" />
-            Suggestions Engine
+            <Compass className="h-3.5 w-3.5 shrink-0" />
+            Suggestions
           </button>
           <button
             type="button"
             onClick={() => setTab('octagon')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
               tab === 'octagon'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Sonic Octagon
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            Octagon (All-New)
           </button>
         </div>
       </div>
