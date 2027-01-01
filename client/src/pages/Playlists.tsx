@@ -110,17 +110,16 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     maxPerArtist: number; // 0 = no cap
     minPopularity: number; // 0 = all cuts
     curationStrategy: CurationStrategy;
-    alsoInfuseCount: number; // 0 = don't sprinkle, else 5/10/15 (when library >= target)
-    autoFillSource: 'both' | 'ai' | 'dna' | 'none'; // how to fill gap when target > library
+    alsoInfuseCount: number; // 0 = don't sprinkle, else 5/10/15/25 (when library >= target)
+    autoFillEnabled: boolean; // whether to fill gap when target > library
+    stage1Mode: 'dna' | 'ai' | 'both'; // Stage 1 Candidate Harvest
+    stage2Mode: 'free' | 'ai'; // Stage 2 Cascade Verification
     availableMatches: number;
   } | null>(null);
   const [creatingDraft, setCreatingDraft] = useState(false);
 
   const openCreateModalForPreset = (preset: PlaylistPreset) => {
     const defaultCap = preset.filters?.maxTracks ?? (preset.matchCount > 60 ? 50 : 0);
-    const aiReady = Boolean(
-      status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
-    );
     setCreateDraft({
       name: preset.name,
       description: preset.description,
@@ -135,15 +134,14 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       minPopularity: preset.filters?.minPopularity ?? 0,
       curationStrategy: preset.filters?.curationStrategy ?? 'hybrid',
       alsoInfuseCount: 0,
-      autoFillSource: aiReady ? 'both' : 'dna',
+      autoFillEnabled: true,
+      stage1Mode: 'dna',
+      stage2Mode: 'free',
       availableMatches: preset.matchCount,
     });
   };
 
   const openCreateModalForAiConcept = (concept: AiPlaylistConcept) => {
-    const aiReady = Boolean(
-      status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
-    );
     setCreateDraft({
       name: concept.name,
       description: concept.description,
@@ -156,7 +154,9 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       minPopularity: 0,
       curationStrategy: 'hybrid',
       alsoInfuseCount: 0,
-      autoFillSource: aiReady ? 'both' : 'dna',
+      autoFillEnabled: true,
+      stage1Mode: 'dna',
+      stage2Mode: 'free',
       availableMatches: concept.localMatchCount,
     });
   };
@@ -189,29 +189,28 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
       const hasGap =
         createDraft.maxTracks > 0 && createDraft.maxTracks > createDraft.availableMatches;
-      const totalInfuse = hasGap
-        ? createDraft.autoFillSource === 'none'
-          ? 0
-          : Math.min(30, createDraft.maxTracks - createDraft.availableMatches)
+      const totalInject = hasGap
+        ? createDraft.autoFillEnabled
+          ? Math.min(30, createDraft.maxTracks - createDraft.availableMatches)
+          : 0
         : createDraft.alsoInfuseCount;
-      const sourceToUse: 'both' | 'ai' | 'dna' = hasGap
-        ? createDraft.autoFillSource === 'none'
-          ? 'dna'
-          : createDraft.autoFillSource
-        : hasAi
-        ? 'both'
-        : 'dna';
 
-      if (totalInfuse > 0 && status?.spotifyConnected) {
+      if (totalInject > 0 && status?.spotifyConnected) {
         try {
-          await api.infusePlaylist(
-            created.playlist.id,
-            totalInfuse,
-            createDraft.name.trim(),
-            sourceToUse
-          );
+          const preview = await api.previewInjectSongs(created.playlist.id, {
+            count: totalInject,
+            query: createDraft.name.trim(),
+            stage1Source: createDraft.stage1Mode === 'dna' ? 'free' : createDraft.stage1Mode,
+            stage2Verify: createDraft.stage2Mode === 'ai' ? 'ai_deep' : 'free',
+          });
+          const picked = preview.candidates
+            .slice(0, totalInject)
+            .map((c) => ({ title: c.title, artist: c.artist }));
+          if (picked.length > 0) {
+            await api.commitInjectSongs(created.playlist.id, picked);
+          }
         } catch {
-          // non-fatal if infuse fails after creation
+          // non-fatal if inject fails after creation
         }
       }
 
@@ -532,7 +531,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Managed Playlists Hub</h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -541,12 +540,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-[#131822] p-1">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex h-9 items-center gap-1 rounded-xl border border-slate-800 bg-[#131822] p-1">
             <button
               type="button"
               onClick={() => setHubView('hub')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex h-7 items-center whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
                 hubView === 'hub'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
                   : 'text-slate-300 hover:text-white'
@@ -557,7 +556,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             <button
               type="button"
               onClick={() => setHubView('octagon')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
                 hubView === 'octagon'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
                   : 'text-slate-300 hover:text-white'
@@ -569,19 +568,19 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             <button
               type="button"
               onClick={() => setHubView('inspector')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
                 hubView === 'inspector'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
               <ListMusic className="h-3.5 w-3.5" />
-              Playlist Inspector
+              Inspector
             </button>
           </div>
           <Link
             to="/builder"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Rule Builder
@@ -591,10 +590,10 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
               type="button"
               onClick={handleSyncAll}
               disabled={syncingAll}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-3.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
-              {syncingAll ? 'Syncing All...' : 'Sync All Playlists'}
+              {syncingAll ? 'Syncing...' : 'Sync All'}
             </button>
           )}
         </div>
@@ -777,32 +776,17 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   </div>
                 )}
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
-                  <div className="flex items-center gap-2">
+                <div className="mt-4 space-y-2 border-t border-slate-800/80 pt-3">
+                  {/* Primary Actions Row — uniform h-8 single-line pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleSyncOne(pl.id)}
                       disabled={busyId === pl.id || !status?.spotifyConnected}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${busyId === pl.id ? 'animate-spin' : ''}`} />
                       Sync Now
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleEnabled(pl)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-                    >
-                      {pl.enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      {pl.enabled ? 'Pause' : 'Resume'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openOverrides(pl)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-                    >
-                      <Pin className="h-3.5 w-3.5 text-amber-400" />
-                      Overrides{pl.overridesCount ? ` (${pl.overridesCount})` : ''}
                     </button>
                     <button
                       type="button"
@@ -810,8 +794,8 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                         setInspectorPlaylistId(pl.id);
                         setHubView('inspector');
                       }}
-                      title="Inspect Spotify tracklist, filter New/Infused songs, and add/remove from Master List"
-                      className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                      title="Inspect Spotify tracklist, Sonic DNA, and add/remove songs"
+                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20 cursor-pointer"
                     >
                       <ListMusic className="h-3.5 w-3.5" />
                       Tracks
@@ -820,51 +804,75 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                       type="button"
                       onClick={() => setInjectTarget(pl)}
                       title="Inject verified new songs into this playlist (Free Cascade or AI Deep Verify + Preview)"
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Inject Songs
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => openInfuseModal(pl)}
-                      title="Configure Growth-Triggered Auto-Inject schedule"
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition cursor-pointer ${
-                        pl.filters?.autoInfuseEnabled
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                          : 'border-slate-800 text-slate-400 hover:bg-slate-800'
-                      }`}
-                    >
-                      <Dna className="h-3.5 w-3.5" />
-                      {pl.filters?.autoInfuseEnabled ? 'Auto' : ''}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCoverPlaylistId(pl.id)}
-                      title="Design & upload cohesive Spotify cover art"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-                    >
-                      <ImageIcon className="h-3.5 w-3.5 text-purple-400" />
-                      Cover
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetFolder(pl)}
-                      title="Assign in-app folder"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
-                    >
-                      <Folder className="h-3.5 w-3.5" />
-                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(pl)}
-                    title="Delete playlist (Spotilike only or Spotilike + Spotify)"
-                    className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {/* Secondary Utilities Row — consistent h-8 height & square icon buttons */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleEnabled(pl)}
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 cursor-pointer"
+                      >
+                        {pl.enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                        {pl.enabled ? 'Pause' : 'Resume'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openOverrides(pl)}
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Pin className="h-3.5 w-3.5 text-amber-400" />
+                        Overrides{pl.overridesCount ? ` (${pl.overridesCount})` : ''}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openInfuseModal(pl)}
+                        title="Configure Growth-Triggered Auto-Inject schedule"
+                        className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition cursor-pointer ${
+                          pl.filters?.autoInfuseEnabled
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                            : 'border-slate-800 bg-[#0B0E14] text-slate-300 hover:border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        <Dna className="h-3.5 w-3.5 text-emerald-400" />
+                        {pl.filters?.autoInfuseEnabled ? 'Auto-Inject: On' : 'Auto-Inject'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoverPlaylistId(pl.id)}
+                        title="Design & upload cohesive Spotify cover art"
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 cursor-pointer"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5 text-purple-400" />
+                        Cover
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSetFolder(pl)}
+                        title="Assign in-app folder"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#0B0E14] text-slate-400 transition hover:border-slate-700 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                      >
+                        <Folder className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(pl)}
+                        title="Delete playlist (Spotilike only or Spotilike + Spotify)"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#0B0E14] text-slate-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             ))}
@@ -895,60 +903,64 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
 
         {/* Category Tabs — Grouped into Curated Vibes & Core Taxonomy */}
         <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+          <div className="flex items-start gap-3">
+            <span className="w-16 shrink-0 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Curated
             </span>
-            {CURATED_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id && !search.trim();
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setActiveTab(tab.id);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-emerald-500 text-slate-950 font-semibold'
-                      : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CURATED_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id && !search.trim();
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setActiveTab(tab.id);
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+          <div className="flex items-start gap-3">
+            <span className="w-16 shrink-0 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Library
             </span>
-            {TAXONOMY_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id && !search.trim();
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setActiveTab(tab.id);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-emerald-500 text-slate-950 font-semibold'
-                      : 'border border-slate-800 bg-[#131822] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TAXONOMY_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id && !search.trim();
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setActiveTab(tab.id);
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'border border-slate-800 bg-[#131822] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -1315,7 +1327,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       {/* Create & Fine-Tune Playlist Modal (Track Count & Strictness Slider) */}
       {createDraft && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl space-y-5">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-[#131822] p-6 shadow-2xl space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-white">
@@ -1459,12 +1471,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                       createDraft.maxTracks > createDraft.availableMatches && (
                         <div
                           className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
-                            createDraft.autoFillSource === 'none'
+                            !createDraft.autoFillEnabled
                               ? 'border-slate-700 bg-slate-800/60 text-slate-300'
                               : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                           }`}
                         >
-                          {createDraft.autoFillSource === 'none' ? (
+                          {!createDraft.autoFillEnabled ? (
                             <>
                               Your library has <strong>{createDraft.availableMatches}</strong>{' '}
                               matches — playlist will stay <strong>Liked Songs only</strong>.
@@ -1472,24 +1484,16 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                           ) : (
                             <>
                               Your library has <strong>{createDraft.availableMatches}</strong>{' '}
-                              matches — Spotilike will fill the{' '}
+                              matches — Spotilike will inject{' '}
                               <strong>
                                 +
                                 {Math.min(
                                   30,
                                   createDraft.maxTracks - createDraft.availableMatches
                                 )}{' '}
-                                track gap
+                                new tracks
                               </strong>{' '}
-                              with{' '}
-                              <strong>
-                                {createDraft.autoFillSource === 'both'
-                                  ? 'AI + Public DNA'
-                                  : createDraft.autoFillSource === 'ai'
-                                  ? 'AI Curator'
-                                  : 'Public Playlist DNA'}
-                              </strong>
-                              .
+                              using your Progressive Cascade settings below.
                             </>
                           )}
                         </div>
@@ -1586,50 +1590,140 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                 </div>
               </div>
 
-              {createDraft.maxTracks > 0 &&
-              createDraft.maxTracks > createDraft.availableMatches ? (
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">
-                    Fill the +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)}{' '}
-                    Track Gap With
-                  </label>
-                  <select
-                    value={createDraft.autoFillSource}
-                    onChange={(e) =>
-                      setCreateDraft({
-                        ...createDraft,
-                        autoFillSource: e.target.value as 'both' | 'ai' | 'dna' | 'none',
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
-                  >
-                    {hasAi && <option value="both">AI + Public DNA (Best)</option>}
-                    {hasAi && <option value="ai">AI Curator Only</option>}
-                    <option value="dna">Public Playlist DNA Only</option>
-                    <option value="none">
-                      Don&apos;t Auto-Fill (Keep {createDraft.availableMatches} Liked Songs Only)
-                    </option>
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">
-                    Sprinkle Extra New Songs (Optional)
-                  </label>
-                  <select
-                    value={createDraft.alsoInfuseCount}
-                    onChange={(e) =>
-                      setCreateDraft({ ...createDraft, alsoInfuseCount: Number(e.target.value) })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-200"
-                  >
-                    <option value={0}>None (My Liked Songs Only)</option>
-                    <option value={5}>+5 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                    <option value={10}>+10 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                    <option value={15}>+15 fresh {hasAi ? 'AI/DNA' : 'DNA'} songs</option>
-                  </select>
-                </div>
-              )}
+              {(() => {
+                const hasGap =
+                  createDraft.maxTracks > 0 &&
+                  createDraft.maxTracks > createDraft.availableMatches;
+                const willInject = hasGap
+                  ? createDraft.autoFillEnabled
+                  : createDraft.alsoInfuseCount > 0;
+                const aiCalls =
+                  (createDraft.stage1Mode === 'ai' || createDraft.stage1Mode === 'both' ? 1 : 0) +
+                  (createDraft.stage2Mode === 'ai' ? 1 : 0);
+
+                return (
+                  <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-200">
+                        {hasGap
+                          ? `Inject +${Math.min(30, createDraft.maxTracks - createDraft.availableMatches)} New Songs to Fill Gap`
+                          : 'Inject Extra New Songs (Optional)'}
+                      </label>
+                      {willInject && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            aiCalls === 0
+                              ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                              : 'border border-amber-500/30 bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          {aiCalls === 0
+                            ? '0 AI Tokens (100% Free)'
+                            : `~${aiCalls} AI batch call${aiCalls > 1 ? 's' : ''}`}
+                        </span>
+                      )}
+                    </div>
+
+                    {hasGap ? (
+                      <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={createDraft.autoFillEnabled}
+                          onChange={(e) =>
+                            setCreateDraft({ ...createDraft, autoFillEnabled: e.target.checked })
+                          }
+                          className="h-3.5 w-3.5 accent-emerald-500"
+                        />
+                        Auto-inject +{Math.min(30, createDraft.maxTracks - createDraft.availableMatches)}{' '}
+                        new tracks (uncheck to keep {createDraft.availableMatches} Liked Songs only)
+                      </label>
+                    ) : (
+                      <select
+                        value={createDraft.alsoInfuseCount}
+                        onChange={(e) =>
+                          setCreateDraft({
+                            ...createDraft,
+                            alsoInfuseCount: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded-lg border border-slate-800 bg-[#131822] px-2.5 py-2 text-xs text-slate-200"
+                      >
+                        <option value={0}>None (My Liked Songs Only)</option>
+                        <option value={5}>+5 verified new songs</option>
+                        <option value={10}>+10 verified new songs</option>
+                        <option value={15}>+15 verified new songs</option>
+                        <option value={25}>+25 verified new songs</option>
+                      </select>
+                    )}
+
+                    {/* Independent Per-Stage AI / No-AI Controls */}
+                    {willInject && (
+                      <div className="space-y-2.5 border-t border-slate-800/80 pt-2.5">
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-slate-400">
+                            Stage 1 — Candidate Harvest
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: 'dna', label: 'Free DNA (0 tok)', needsAi: false },
+                                { id: 'ai', label: 'AI Curator (1 call)', needsAi: true },
+                                { id: 'both', label: 'Both (1 call)', needsAi: true },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={opt.needsAi && !hasAi}
+                                onClick={() =>
+                                  setCreateDraft({ ...createDraft, stage1Mode: opt.id })
+                                }
+                                className={`h-8 rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${
+                                  createDraft.stage1Mode === opt.id
+                                    ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300 font-semibold'
+                                    : 'border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-slate-400">
+                            Stage 2 — Sonic DNA Verification
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(
+                              [
+                                { id: 'free', label: 'Free BPM & Pop Cascade (0 tok)', needsAi: false },
+                                { id: 'ai', label: 'AI Deep Verify (1 batch call)', needsAi: true },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={opt.needsAi && !hasAi}
+                                onClick={() =>
+                                  setCreateDraft({ ...createDraft, stage2Mode: opt.id })
+                                }
+                                className={`h-8 rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${
+                                  createDraft.stage2Mode === opt.id
+                                    ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300 font-semibold'
+                                    : 'border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
