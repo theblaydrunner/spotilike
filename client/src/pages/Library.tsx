@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api, formatDuration, type LibraryResponse, type LibraryTrack } from '../lib/api';
 import { TagLegend } from '../components/TagLegend';
+import { useTheme } from '../lib/theme';
 
 const MOOD_OPTIONS = ['Beats', 'Chill', 'High Energy', 'Moody', 'Party', 'Upbeat'];
 
@@ -36,6 +37,8 @@ const DEFAULT_COLS: LibraryColumns = {
 };
 
 export function Library() {
+  const { uiMode } = useTheme();
+  const isSimple = uiMode === 'simple';
   const [q, setQ] = useState('');
   const [decade, setDecade] = useState('');
   const [mood, setMood] = useState('');
@@ -81,6 +84,18 @@ export function Library() {
     setSort((prev) => (prev === descKey ? ascKey : descKey));
     setPage(1);
   };
+
+  const showCols: LibraryColumns = isSimple
+    ? {
+        tags: true,
+        sonicDna: false,
+        valenceArousal: false,
+        decadeOrigin: true,
+        plays: false,
+        addedAt: true,
+        duration: true,
+      }
+    : cols;
 
   // Manual tag editor modal state
   const [editingTrack, setEditingTrack] = useState<LibraryTrack | null>(null);
@@ -179,14 +194,17 @@ export function Library() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Liked Songs Library</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            {isSimple ? 'Liked Songs' : 'Liked Songs Library'}
+          </h1>
           <p className="mt-1 text-sm text-slate-400">
             {data ? `${data.total.toLocaleString()} matching tracks` : 'Loading your synced tracks...'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <TagLegend />
+          {!isSimple && <TagLegend />}
+          {!isSimple && (
           <div className="relative">
             <button
               type="button"
@@ -243,6 +261,7 @@ export function Library() {
               </div>
             )}
           </div>
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -304,18 +323,20 @@ export function Library() {
             <option value="pending">Pending Enrichment</option>
           </select>
 
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={orphansOnly}
-              onChange={(e) => {
-                setOrphansOnly(e.target.checked);
-                setPage(1);
-              }}
-              className="accent-amber-400"
-            />
-            Orphan Likes Only
-          </label>
+          {!isSimple && (
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#131822] px-3 py-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={orphansOnly}
+                onChange={(e) => {
+                  setOrphansOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="accent-amber-400"
+              />
+              Orphan Likes Only
+            </label>
+          )}
 
           <select
             value={sort}
@@ -327,14 +348,14 @@ export function Library() {
           >
             <option value="added_desc">Recently Liked</option>
             <option value="added_asc">Oldest Liked</option>
-            <option value="plays_desc">Most Played</option>
-            <option value="plays_asc">Least Played</option>
-            <option value="bpm_desc">BPM (Fastest)</option>
-            <option value="bpm_asc">BPM (Slowest)</option>
-            <option value="arousal_desc">Energy / Arousal (Highest)</option>
-            <option value="arousal_asc">Energy / Arousal (Calmest)</option>
-            <option value="valence_desc">Mood Valence (Brightest)</option>
-            <option value="valence_asc">Mood Valence (Darkest)</option>
+            {!isSimple && <option value="plays_desc">Most Played</option>}
+            {!isSimple && <option value="plays_asc">Least Played</option>}
+            {!isSimple && <option value="bpm_desc">BPM (Fastest)</option>}
+            {!isSimple && <option value="bpm_asc">BPM (Slowest)</option>}
+            {!isSimple && <option value="arousal_desc">Energy / Arousal (Highest)</option>}
+            {!isSimple && <option value="arousal_asc">Energy / Arousal (Calmest)</option>}
+            {!isSimple && <option value="valence_desc">Mood Valence (Brightest)</option>}
+            {!isSimple && <option value="valence_asc">Mood Valence (Darkest)</option>}
             <option value="year_desc">Release Year (Newest)</option>
             <option value="year_asc">Release Year (Oldest)</option>
             <option value="title_asc">Title (A–Z)</option>
@@ -394,8 +415,8 @@ export function Library() {
                     Track <ArrowUpDown className="h-3 w-3 opacity-60" />
                   </button>
                 </th>
-                {cols.tags && <th className="px-4 py-3">Enriched Tags</th>}
-                {cols.sonicDna && (
+                {showCols.tags && <th className="px-4 py-3">{isSimple ? 'Tags' : 'Enriched Tags'}</th>}
+                {showCols.sonicDna && (
                   <th className="px-3 py-3">
                     <button
                       type="button"
@@ -406,7 +427,7 @@ export function Library() {
                     </button>
                   </th>
                 )}
-                {cols.valenceArousal && (
+                {showCols.valenceArousal && (
                   <th className="px-3 py-3">
                     <button
                       type="button"
@@ -417,7 +438,7 @@ export function Library() {
                     </button>
                   </th>
                 )}
-                {cols.decadeOrigin && (
+                {showCols.decadeOrigin && (
                   <th className="hidden sm:table-cell px-4 py-3">
                     <button
                       type="button"
@@ -428,7 +449,7 @@ export function Library() {
                     </button>
                   </th>
                 )}
-                {cols.plays && (
+                {showCols.plays && (
                   <th className="hidden md:table-cell px-4 py-3 text-right">
                     <button
                       type="button"
@@ -439,7 +460,7 @@ export function Library() {
                     </button>
                   </th>
                 )}
-                {cols.addedAt && (
+                {showCols.addedAt && (
                   <th className="hidden lg:table-cell px-4 py-3 text-right">
                     <button
                       type="button"
@@ -450,7 +471,7 @@ export function Library() {
                     </button>
                   </th>
                 )}
-                {cols.duration && (
+                {showCols.duration && (
                   <th className="hidden md:table-cell px-4 py-3 text-right">Time</th>
                 )}
                 <th className="px-4 py-3 text-right">Actions</th>
@@ -496,10 +517,10 @@ export function Library() {
                       </div>
                     </td>
 
-                    {cols.tags && (
+                    {showCols.tags && (
                     <td className={`px-4 ${compactRows ? 'py-1.5' : 'py-3'}`}>
                       <div className="flex flex-wrap gap-1.5 max-w-sm">
-                        {t.genres.slice(0, 3).map((g) => (
+                        {t.genres.slice(0, isSimple ? 2 : 3).map((g) => (
                           <span
                             key={g}
                             className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
@@ -507,14 +528,15 @@ export function Library() {
                             {g}
                           </span>
                         ))}
-                        {t.subgenres.slice(0, 2).map((sg) => (
-                          <span
-                            key={sg}
-                            className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-300"
-                          >
-                            {sg}
-                          </span>
-                        ))}
+                        {!isSimple &&
+                          t.subgenres.slice(0, 2).map((sg) => (
+                            <span
+                              key={sg}
+                              className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-300"
+                            >
+                              {sg}
+                            </span>
+                          ))}
                         {t.moods.slice(0, 2).map((m) => (
                           <span
                             key={m}
@@ -523,14 +545,15 @@ export function Library() {
                             {m}
                           </span>
                         ))}
-                        {t.vibes.slice(0, 3).map((v) => (
-                          <span
-                            key={v}
-                            className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"
-                          >
-                            {v}
-                          </span>
-                        ))}
+                        {!isSimple &&
+                          t.vibes.slice(0, 3).map((v) => (
+                            <span
+                              key={v}
+                              className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"
+                            >
+                              {v}
+                            </span>
+                          ))}
                         {!t.enrichedAt && t.genres.length === 0 && t.moods.length === 0 && (
                           <span className="text-[11px] text-slate-500 italic">Pending enrichment</span>
                         )}
@@ -538,7 +561,7 @@ export function Library() {
                     </td>
                     )}
 
-                    {cols.sonicDna && (
+                    {showCols.sonicDna && (
                       <td className={`px-3 ${compactRows ? 'py-1.5' : 'py-3'} whitespace-nowrap`}>
                         {t.bpm ? (
                           <span
@@ -555,13 +578,13 @@ export function Library() {
                       </td>
                     )}
 
-                    {cols.valenceArousal && (
+                    {showCols.valenceArousal && (
                       <td className={`px-3 ${compactRows ? 'py-1.5' : 'py-3'} whitespace-nowrap font-mono text-[11px] text-slate-300`}>
                         V {t.valence ?? '—'} · E {t.arousal ?? '—'}
                       </td>
                     )}
 
-                    {cols.decadeOrigin && (
+                    {showCols.decadeOrigin && (
                     <td className={`hidden sm:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'}`}>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {t.decade && (
@@ -578,19 +601,19 @@ export function Library() {
                     </td>
                     )}
 
-                    {cols.plays && (
+                    {showCols.plays && (
                     <td className={`hidden md:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-xs text-emerald-300`}>
                       {t.playCount > 0 ? t.playCount : <span className="text-slate-600">0</span>}
                     </td>
                     )}
 
-                    {cols.addedAt && (
+                    {showCols.addedAt && (
                     <td className={`hidden lg:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-[11px] text-slate-400 whitespace-nowrap`}>
                       {t.addedAt ? new Date(t.addedAt).toLocaleDateString() : '—'}
                     </td>
                     )}
 
-                    {cols.duration && (
+                    {showCols.duration && (
                     <td className={`hidden md:table-cell px-4 ${compactRows ? 'py-1.5' : 'py-3'} text-right font-mono text-xs text-slate-400`}>
                       {formatDuration(t.durationMs)}
                     </td>

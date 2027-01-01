@@ -69,10 +69,26 @@ function SettingTip({
 }
 
 export function Settings({ status, refreshStatus }: SettingsProps) {
-  const { theme, setTheme, navLayout, setNavLayout, sidebarWidth, setSidebarWidth } = useTheme();
+  const {
+    theme,
+    setTheme,
+    navLayout,
+    setNavLayout,
+    sidebarWidth,
+    setSidebarWidth,
+    uiMode,
+    setUiMode,
+  } = useTheme();
+  const isSimple = uiMode === 'simple';
   const [settingsTab, setSettingsTab] = useState<
     'account' | 'appearance' | 'enrichment' | 'playlists' | 'security'
   >('account');
+
+  useEffect(() => {
+    if (isSimple && (settingsTab === 'enrichment' || settingsTab === 'playlists')) {
+      setSettingsTab('account');
+    }
+  }, [isSimple, settingsTab]);
   // Spotify & sync state
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -354,8 +370,9 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Settings</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Configure Spotify OAuth, appearance, enrichment providers, playlists, play history, and
-            backups.
+            {isSimple
+              ? 'Manage your Spotify connection, live sync schedule, theme, and backups.'
+              : 'Configure Spotify OAuth, appearance, enrichment providers, playlists, play history, and backups.'}
           </p>
         </div>
         <Link
@@ -371,13 +388,19 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       {/* Settings Category Buckets */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-800 bg-[#131822] p-1.5">
         {(
-          [
-            { id: 'account', label: 'Connections & API Keys' },
-            { id: 'enrichment', label: 'Enrichment (Basic & Advanced)' },
-            { id: 'appearance', label: 'Appearance & Layout' },
-            { id: 'playlists', label: 'Playlists & Play History' },
-            { id: 'security', label: 'Backups & Security' },
-          ] as const
+          isSimple
+            ? ([
+                { id: 'account', label: 'Spotify & Sync' },
+                { id: 'appearance', label: 'Appearance & Mode' },
+                { id: 'security', label: 'Backups & Security' },
+              ] as const)
+            : ([
+                { id: 'account', label: 'Connections & API Keys' },
+                { id: 'enrichment', label: 'Enrichment (Basic & Advanced)' },
+                { id: 'appearance', label: 'Appearance & Layout' },
+                { id: 'playlists', label: 'Playlists & Play History' },
+                { id: 'security', label: 'Backups & Security' },
+              ] as const)
         ).map((t) => (
           <button
             key={t.id}
@@ -463,6 +486,67 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
       {/* Appearance & Navigation Layout */}
       {settingsTab === 'appearance' && (
       <div className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-5">
+        {/* Interface Mode: Simple vs Advanced */}
+        <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold text-white">Interface Mode</div>
+              <div className="text-xs text-slate-400">
+                Switch between clean classic Simple Mode and the full Advanced Curation Studio.
+                Nothing is ever deleted when switching.
+              </div>
+            </div>
+            <div className="grid grid-cols-2 rounded-xl border border-slate-800 bg-[#131822] p-0.5 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setUiMode('simple')}
+                className={`rounded-lg px-3.5 py-1.5 transition cursor-pointer ${
+                  isSimple
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => setUiMode('advanced')}
+                className={`rounded-lg px-3.5 py-1.5 transition cursor-pointer ${
+                  !isSimple
+                    ? 'bg-violet-500 text-white font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Advanced
+              </button>
+            </div>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 text-[11px]">
+            <div
+              className={`rounded-lg border p-2.5 ${
+                isSimple
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
+                  : 'border-slate-800 bg-[#131822] text-slate-400'
+              }`}
+            >
+              <strong className="text-white">Simple Mode:</strong> Classic Liked Songs Manager —
+              4-item nav, 1-click playlists (Mood, Genre, Decade, Nationality, Liked At), clean
+              library table, zero clutter.
+            </div>
+            <div
+              className={`rounded-lg border p-2.5 ${
+                !isSimple
+                  ? 'border-violet-500/40 bg-violet-500/10 text-violet-100'
+                  : 'border-slate-800 bg-[#131822] text-slate-400'
+              }`}
+            >
+              <strong className="text-white">Advanced Mode:</strong> Full MIR Curation Studio —
+              Sonic DNA, AI Prompt Studio, Public DNA Consensus, Progressive Inject, Discover,
+              Triage, Visual Brain, Analytics &amp; Rule Builder.
+            </div>
+          </div>
+        </div>
+
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
             <Palette className="h-4 w-4 text-emerald-400" />
@@ -1317,7 +1401,8 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
         </div>
       </form>
 
-      {/* AI Provider & Last.fm API Keys Card (Right inside Connections & API Keys) */}
+      {/* AI Provider & Last.fm API Keys Card (Advanced Mode only) */}
+      {!isSimple && (
       <form onSubmit={handleSaveEnrichment} className="rounded-2xl border border-slate-800 bg-[#131822] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1454,6 +1539,7 @@ export function Settings({ status, refreshStatus }: SettingsProps) {
           </button>
         </div>
       </form>
+      )}
       </div>
       )}
 

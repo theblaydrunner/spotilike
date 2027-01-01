@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -45,7 +45,19 @@ interface LayoutProps {
 }
 
 export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
-  const { theme, setTheme, navLayout, setNavLayout, sidebarWidth, setSidebarWidth } = useTheme();
+  const {
+    theme,
+    setTheme,
+    navLayout,
+    setNavLayout,
+    sidebarWidth,
+    setSidebarWidth,
+    uiMode,
+    setUiMode,
+  } = useTheme();
+  const isSimple = uiMode === 'simple';
+  const location = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [zenDrawerOpen, setZenDrawerOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -58,8 +70,18 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
   const enriching = status?.enrichmentState.running;
   const activeTaskCount = (syncing ? 1 : 0) + (enriching ? 1 : 0);
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  // Auto-redirect off Advanced-only routes when switching to Simple Mode
   useEffect(() => {
+    if (!isSimple) return;
+    const advancedOnly = ['/builder', '/discover', '/triage', '/radar', '/visual', '/analytics'];
+    if (advancedOnly.some((p) => location.pathname.startsWith(p))) {
+      navigate('/playlists', { replace: true });
+    }
+  }, [isSimple, location.pathname, navigate]);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette (Advanced Mode)
+  useEffect(() => {
+    if (isSimple) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -68,7 +90,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [isSimple]);
 
   useEffect(() => {
     if (!resizingSidebar) return;
@@ -104,22 +126,26 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
     onLocked?.();
   };
 
-  const items = [
+  const allItems = [
     {
       to: '/',
       label: 'Dashboard',
-      tip: 'Overview of synced Liked Songs, enrichment coverage, and sync logs',
+      tip: 'Overview of synced Liked Songs and sync status',
       icon: LayoutDashboard,
       end: true,
+      simple: true,
       iconClass: 'text-emerald-400',
       badgeClass: 'bg-emerald-500/15 border-emerald-500/25 shadow-emerald-500/10',
     },
     {
       to: '/playlists',
       label: 'Playlists',
-      tip: 'Manage unlimited live-syncing Spotify playlists, Sonic Octagon, and Playlist Inspector',
+      tip: isSimple
+        ? 'Create and manage auto-updating Spotify playlists'
+        : 'Manage unlimited live-syncing Spotify playlists, Sonic Octagon, and Playlist Inspector',
       icon: ListMusic,
       end: false,
+      simple: true,
       iconClass: 'text-violet-400',
       badgeClass: 'bg-violet-500/15 border-violet-500/25 shadow-violet-500/10',
     },
@@ -129,6 +155,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Build custom AND/OR playlist rules with curation filters and live preview',
       icon: SlidersHorizontal,
       end: false,
+      simple: false,
       iconClass: 'text-cyan-400',
       badgeClass: 'bg-cyan-500/15 border-cyan-500/25 shadow-cyan-500/10',
     },
@@ -138,6 +165,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Multi-source track discovery & Sonic Octagon (All-New) with 30s previews',
       icon: Compass,
       end: false,
+      simple: false,
       iconClass: 'text-amber-400',
       badgeClass: 'bg-amber-500/15 border-amber-500/25 shadow-amber-500/10',
     },
@@ -147,6 +175,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Rapid-fire keyboard swipe deck for Discover queue, Orphan Likes, and Unplayed Vault',
       icon: Flame,
       end: false,
+      simple: false,
       iconClass: 'text-rose-400',
       badgeClass: 'bg-rose-500/15 border-rose-500/25 shadow-rose-500/10',
     },
@@ -156,6 +185,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Album Completionist Radar, Rotating Playlist Archiver, and Set-Math Lab',
       icon: Disc3,
       end: false,
+      simple: false,
       iconClass: 'text-sky-400',
       badgeClass: 'bg-sky-500/15 border-sky-500/25 shadow-sky-500/10',
     },
@@ -165,15 +195,19 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Visual Studio: Sonic Brain, 2D Mood Radar, and 3D Vinyl Crate & Color Wall',
       icon: Orbit,
       end: false,
+      simple: false,
       iconClass: 'text-fuchsia-400',
       badgeClass: 'bg-fuchsia-500/15 border-fuchsia-500/25 shadow-fuchsia-500/10',
     },
     {
       to: '/library',
-      label: 'Library',
-      tip: 'Search, filter, sort by BPM/Energy/Valence, and manually tag your Liked Songs',
+      label: isSimple ? 'Liked Songs' : 'Library',
+      tip: isSimple
+        ? 'Browse and search your synced Liked Songs by mood, genre, decade, and origin'
+        : 'Search, filter, sort by BPM/Energy/Valence, and manually tag your Liked Songs',
       icon: Library,
       end: false,
+      simple: true,
       iconClass: 'text-teal-400',
       badgeClass: 'bg-teal-500/15 border-teal-500/25 shadow-teal-500/10',
     },
@@ -183,15 +217,19 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
       tip: 'Sonic DNA profile, Duplicate Edition Auditor with Undo, and Track Healer',
       icon: BarChart3,
       end: false,
+      simple: false,
       iconClass: 'text-indigo-400',
       badgeClass: 'bg-indigo-500/15 border-indigo-500/25 shadow-indigo-500/10',
     },
     {
       to: '/settings',
       label: 'Settings',
-      tip: 'Spotify account, themes, layout, enrichment, prefixes, play history, and backups',
+      tip: isSimple
+        ? 'Spotify connection, sync schedule, and appearance'
+        : 'Spotify account, themes, layout, enrichment, prefixes, play history, and backups',
       icon: Settings,
       end: false,
+      simple: true,
       iconClass: 'text-slate-300',
       badgeClass: 'bg-slate-500/15 border-slate-500/25 shadow-slate-500/10',
     },
@@ -203,12 +241,65 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
             tip: 'Guided 4-step Spotify OAuth setup',
             icon: Wand2,
             end: false,
+            simple: true,
             iconClass: 'text-amber-400',
             badgeClass: 'bg-amber-500/15 border-amber-500/25 shadow-amber-500/10',
           },
         ]
       : []),
   ];
+
+  const items = isSimple ? allItems.filter((i) => i.simple) : allItems;
+
+  const modeSliderToggle = (compact = false) =>
+    compact ? (
+      <button
+        type="button"
+        onClick={() => setUiMode(isSimple ? 'advanced' : 'simple')}
+        title={
+          isSimple
+            ? 'Simple Mode active — click to unlock Advanced Mode'
+            : 'Advanced Mode active — click to switch to Simple Mode'
+        }
+        className={`mx-auto mt-2 flex h-8 w-8 items-center justify-center rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+          isSimple
+            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+            : 'border-violet-500/50 bg-violet-500/15 text-violet-300'
+        }`}
+      >
+        {isSimple ? 'S' : 'A'}
+      </button>
+    ) : (
+      <div className="mt-2.5 px-1">
+        <div
+          className="grid grid-cols-2 rounded-xl border border-slate-800 bg-[#131822] p-0.5 text-[11px] font-medium"
+          title="Switch between Simple Mode (clean classic Liked Songs Manager) and Advanced Mode (full MIR Curation Studio)"
+        >
+          <button
+            type="button"
+            onClick={() => setUiMode('simple')}
+            className={`rounded-lg py-1.5 text-center transition cursor-pointer ${
+              isSimple
+                ? 'bg-emerald-500 text-slate-950 font-semibold shadow-sm shadow-emerald-500/20'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Simple
+          </button>
+          <button
+            type="button"
+            onClick={() => setUiMode('advanced')}
+            className={`rounded-lg py-1.5 text-center transition cursor-pointer ${
+              !isSimple
+                ? 'bg-violet-500 text-white font-semibold shadow-sm shadow-violet-500/20'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Advanced
+          </button>
+        </div>
+      </div>
+    );
 
   const renderNavLinks = (compact = false, onClick?: () => void, topbar = false) =>
     items.map((item) => {
@@ -482,46 +573,82 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
 
   const utilityButtons = (
     <div className="flex items-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => setCmdOpen(true)}
-        title="Command Palette (Ctrl+K)"
-        className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-[#131822]/90 px-2.5 py-1.5 text-[11px] text-slate-400 hover:border-slate-700 hover:text-white cursor-pointer"
-      >
-        <Search className="h-3.5 w-3.5 text-emerald-400" />
-        <span className="hidden sm:inline">Ctrl+K</span>
-      </button>
+      {!isSimple && (
+        <button
+          type="button"
+          onClick={() => setCmdOpen(true)}
+          title="Command Palette (Ctrl+K)"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-[#131822]/90 px-2.5 py-1.5 text-[11px] text-slate-400 hover:border-slate-700 hover:text-white cursor-pointer"
+        >
+          <Search className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="hidden sm:inline">Ctrl+K</span>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => {
-          setTasksOpen((o) => !o);
-          setNotifsOpen(false);
-          setAppearanceOpen(false);
-        }}
-        title="Active Tasks & Progress"
-        className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
-          activeTaskCount > 0
-            ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-            : 'border-slate-800 bg-[#131822]/90 text-slate-400 hover:text-white'
-        }`}
-      >
-        <Activity className={`h-3.5 w-3.5 ${activeTaskCount > 0 ? 'animate-pulse text-amber-400' : ''}`} />
-        {activeTaskCount > 0 && <span className="font-mono">{activeTaskCount}</span>}
-      </button>
+      {navLayout === 'topbar' && (
+        <div
+          className="hidden sm:grid grid-cols-2 rounded-full border border-slate-800 bg-[#131822]/90 p-0.5 text-[11px] font-medium"
+          title="Switch between Simple Mode and Advanced Mode"
+        >
+          <button
+            type="button"
+            onClick={() => setUiMode('simple')}
+            className={`rounded-full px-2.5 py-0.5 transition cursor-pointer ${
+              isSimple
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Simple
+          </button>
+          <button
+            type="button"
+            onClick={() => setUiMode('advanced')}
+            className={`rounded-full px-2.5 py-0.5 transition cursor-pointer ${
+              !isSimple
+                ? 'bg-violet-500 text-white font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Advanced
+          </button>
+        </div>
+      )}
 
-      <button
-        type="button"
-        onClick={() => {
-          setNotifsOpen((o) => !o);
-          setTasksOpen(false);
-          setAppearanceOpen(false);
-        }}
-        title="Task History & Notifications"
-        className="rounded-full border border-slate-800 bg-[#131822]/90 p-1.5 text-slate-400 hover:border-slate-700 hover:text-sky-400 cursor-pointer"
-      >
-        <Bell className="h-3.5 w-3.5" />
-      </button>
+      {(!isSimple || activeTaskCount > 0) && (
+        <button
+          type="button"
+          onClick={() => {
+            setTasksOpen((o) => !o);
+            setNotifsOpen(false);
+            setAppearanceOpen(false);
+          }}
+          title="Active Tasks & Progress"
+          className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+            activeTaskCount > 0
+              ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+              : 'border-slate-800 bg-[#131822]/90 text-slate-400 hover:text-white'
+          }`}
+        >
+          <Activity className={`h-3.5 w-3.5 ${activeTaskCount > 0 ? 'animate-pulse text-amber-400' : ''}`} />
+          {activeTaskCount > 0 && <span className="font-mono">{activeTaskCount}</span>}
+        </button>
+      )}
+
+      {!isSimple && (
+        <button
+          type="button"
+          onClick={() => {
+            setNotifsOpen((o) => !o);
+            setTasksOpen(false);
+            setAppearanceOpen(false);
+          }}
+          title="Task History & Notifications"
+          className="rounded-full border border-slate-800 bg-[#131822]/90 p-1.5 text-slate-400 hover:border-slate-700 hover:text-sky-400 cursor-pointer"
+        >
+          <Bell className="h-3.5 w-3.5" />
+        </button>
+      )}
 
       {status?.spotifyConnected && (
         <button
@@ -619,6 +746,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
           {mobileOpen && (
             <nav className="border-t border-slate-800/80 bg-[#0F141E] px-4 py-3 space-y-1 xl:hidden">
               {renderNavLinks(false, () => setMobileOpen(false))}
+              {modeSliderToggle(false)}
             </nav>
           )}
         </header>
@@ -650,6 +778,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
             <div className="fixed inset-0 z-30 flex bg-black/50 backdrop-blur-xs">
               <aside className="flex w-64 flex-col border-r border-slate-800 bg-[#0F141E] p-4 pt-16 space-y-1 shadow-2xl">
                 {renderNavLinks(false, () => setZenDrawerOpen(false))}
+                {modeSliderToggle(false)}
                 <div className="mt-auto pt-4 border-t border-slate-800">
                   <button
                     type="button"
@@ -713,6 +842,7 @@ export function Layout({ status, onSyncNow, onLocked }: LayoutProps) {
 
             <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
               {renderNavLinks(isRail)}
+              {modeSliderToggle(isRail)}
             </nav>
 
             {isRail && (

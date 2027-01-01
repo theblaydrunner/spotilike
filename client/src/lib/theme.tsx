@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export type ThemeId = 'obsidian' | 'glass' | 'violet' | 'oled' | 'vinyl' | 'light';
 export type NavLayout = 'topbar' | 'sidebar' | 'rail' | 'hidden';
+export type UiMode = 'simple' | 'advanced';
 
 export interface ThemeOption {
   id: ThemeId;
@@ -80,21 +81,25 @@ interface AppearanceState {
   theme: ThemeId;
   navLayout: NavLayout;
   sidebarWidth: number;
+  uiMode: UiMode;
 }
 
 interface ThemeContextValue extends AppearanceState {
   setTheme: (theme: ThemeId) => void;
   setNavLayout: (layout: NavLayout) => void;
   setSidebarWidth: (width: number) => void;
+  setUiMode: (mode: UiMode) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'obsidian',
   navLayout: 'topbar',
   sidebarWidth: 240,
+  uiMode: 'advanced',
   setTheme: () => {},
   setNavLayout: () => {},
   setSidebarWidth: () => {},
+  setUiMode: () => {},
 });
 
 function clampSidebarWidth(w: number): number {
@@ -116,12 +121,19 @@ function loadInitial(): AppearanceState {
         typeof parsed.sidebarWidth === 'number' && Number.isFinite(parsed.sidebarWidth)
           ? clampSidebarWidth(parsed.sidebarWidth)
           : 240;
-      return { theme: validTheme, navLayout: validLayout, sidebarWidth: validWidth };
+      const validUiMode: UiMode =
+        parsed.uiMode === 'simple' || parsed.uiMode === 'advanced' ? parsed.uiMode : 'advanced';
+      return {
+        theme: validTheme,
+        navLayout: validLayout,
+        sidebarWidth: validWidth,
+        uiMode: validUiMode,
+      };
     }
   } catch {
     // ignore storage errors
   }
-  return { theme: 'obsidian', navLayout: 'topbar', sidebarWidth: 240 };
+  return { theme: 'obsidian', navLayout: 'topbar', sidebarWidth: 240, uiMode: 'simple' };
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -140,9 +152,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setNavLayout = (navLayout: NavLayout) => setState((prev) => ({ ...prev, navLayout }));
   const setSidebarWidth = (width: number) =>
     setState((prev) => ({ ...prev, sidebarWidth: clampSidebarWidth(width) }));
+  const setUiMode = (uiMode: UiMode) => setState((prev) => ({ ...prev, uiMode }));
 
   return (
-    <ThemeContext.Provider value={{ ...state, setTheme, setNavLayout, setSidebarWidth }}>
+    <ThemeContext.Provider
+      value={{ ...state, setTheme, setNavLayout, setSidebarWidth, setUiMode }}
+    >
       {children}
     </ThemeContext.Provider>
   );

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api, type AppStatus, type LibraryTrack } from '../lib/api';
 import { TagLegend } from '../components/TagLegend';
+import { useTheme } from '../lib/theme';
 
 interface DashboardProps {
   status: AppStatus | null;
@@ -40,6 +41,8 @@ const UPCOMING_CATEGORIES = [
 ];
 
 export function Dashboard({ status, onSyncNow }: DashboardProps) {
+  const { uiMode } = useTheme();
+  const isSimple = uiMode === 'simple';
   const [recentTracks, setRecentTracks] = useState<LibraryTrack[]>([]);
 
   useEffect(() => {
@@ -152,12 +155,12 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
               </p>
             </div>
             <div className="flex items-center gap-2.5">
-              <TagLegend />
+              {!isSimple && <TagLegend />}
               <Link
                 to="/library"
                 className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
               >
-                Open Library →
+                {isSimple ? 'Open Liked Songs →' : 'Open Library →'}
               </Link>
             </div>
           </div>

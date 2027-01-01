@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api, type AppStatus } from '../lib/api';
+import { useTheme } from '../lib/theme';
 
 interface SetupWizardProps {
   status: AppStatus | null;
@@ -22,6 +23,7 @@ interface SetupWizardProps {
 
 export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
   const navigate = useNavigate();
+  const { uiMode, setUiMode } = useTheme();
   const [searchParams] = useSearchParams();
   const urlError = searchParams.get('error');
   const urlConnected = searchParams.get('connected') === '1';
@@ -486,6 +488,56 @@ export function SetupWizard({ status, refreshStatus }: SetupWizardProps) {
             </span>
             .
           </p>
+
+          {/* Step 4: Choose Simple vs Advanced Mode */}
+          <div className="mt-6 text-left">
+            <div className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Choose Your Interface Mode (Switch Anytime in the Sidebar)
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setUiMode('simple')}
+                className={`rounded-xl border p-4 text-left transition cursor-pointer ${
+                  uiMode === 'simple'
+                    ? 'border-emerald-500 bg-emerald-500/10 shadow-lg shadow-emerald-500/10'
+                    : 'border-slate-800 bg-[#0B0E14] hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-white">Simple Mode</span>
+                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    Recommended
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
+                  Clean, effortless Liked Songs Manager — 1-click auto-updating playlists by Mood,
+                  Genre, Decade, Nationality &amp; Liked At with zero clutter.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setUiMode('advanced')}
+                className={`rounded-xl border p-4 text-left transition cursor-pointer ${
+                  uiMode === 'advanced'
+                    ? 'border-violet-500 bg-violet-500/10 shadow-lg shadow-violet-500/10'
+                    : 'border-slate-800 bg-[#0B0E14] hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-white">Advanced Mode</span>
+                  <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold text-violet-300">
+                    Full Studio
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
+                  Unlock the full MIR Curation Studio: Sonic DNA, AI Prompt Studio, Public DNA
+                  Consensus, Discover, Triage, Visual Brain &amp; Custom Rule Builder.
+                </p>
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"

@@ -45,6 +45,7 @@ import { InjectSongsModal } from '../components/InjectSongsModal';
 import { PlaylistDnaPanel } from '../components/PlaylistDnaPanel';
 import { PlaylistInspector } from '../components/PlaylistInspector';
 import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
+import { useTheme } from '../lib/theme';
 
 interface PlaylistsProps {
   status: AppStatus | null;
@@ -79,10 +80,12 @@ const TAXONOMY_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles 
 ];
 
 export function Playlists({ status, refreshStatus }: PlaylistsProps) {
+  const { uiMode, setUiMode } = useTheme();
+  const isSimple = uiMode === 'simple';
   const [managed, setManaged] = useState<ManagedPlaylist[]>([]);
   const [presets, setPresets] = useState<PlaylistPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<HubTabId>('yolo');
+  const [activeTab, setActiveTab] = useState<HubTabId>(isSimple ? 'mood' : 'yolo');
   const [search, setSearch] = useState('');
   const [aiConcepts, setAiConcepts] = useState<AiPlaylistConcept[]>([]);
   const [loadingAiConcepts, setLoadingAiConcepts] = useState(false);
@@ -449,16 +452,28 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     void loadData();
   }, []);
 
+  // Keep Simple Mode focused on classic Liked Songs Manager views & taxonomy tabs
+  useEffect(() => {
+    if (!isSimple) return;
+    if (hubView !== 'hub') setHubView('hub');
+    const simpleTabIds = new Set(TAXONOMY_TABS.map((t) => t.id));
+    if (!simpleTabIds.has(activeTab)) {
+      setActiveTab('mood');
+    }
+  }, [isSimple, hubView, activeTab]);
+
   const filteredPresets = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const simpleSections = new Set(TAXONOMY_TABS.map((t) => t.id));
     return presets.filter((p) => {
-      // When searching, search across ALL sections so users can find any vibe/routine/genre instantly
+      if (isSimple && !simpleSections.has(p.section)) return false;
+      // When searching, search across ALL allowed sections so users can find any preset instantly
       if (q) {
         return p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
       }
       return p.section === activeTab;
     });
-  }, [presets, activeTab, search]);
+  }, [presets, activeTab, search, isSimple]);
 
   const handleCreatePreset = async (preset: PlaylistPreset) => {
     setError(null);
@@ -619,58 +634,65 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Managed Playlists Hub</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            {isSimple ? 'Managed Playlists' : 'Managed Playlists Hub'}
+          </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Create unlimited auto-updating Spotify playlists — zero caps, 10k auto-overflow, and
-            optional True Unlike Sync.
+            {isSimple
+              ? 'Automatically organize your Spotify Liked Songs into live-updating playlists by mood, genre, decade, and more.'
+              : 'Create unlimited auto-updating Spotify playlists — zero caps, 10k auto-overflow, and optional True Unlike Sync.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex h-9 items-center gap-1 rounded-xl border border-slate-800 bg-[#131822] p-1">
-            <button
-              type="button"
-              onClick={() => setHubView('hub')}
-              className={`inline-flex h-7 items-center whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
-                hubView === 'hub'
-                  ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Hub &amp; Creator
-            </button>
-            <button
-              type="button"
-              onClick={() => setHubView('octagon')}
-              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
-                hubView === 'octagon'
-                  ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Sonic Octagon
-            </button>
-            <button
-              type="button"
-              onClick={() => setHubView('inspector')}
-              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
-                hubView === 'inspector'
-                  ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <ListMusic className="h-3.5 w-3.5" />
-              Inspector
-            </button>
-          </div>
-          <Link
-            to="/builder"
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Rule Builder
-          </Link>
+          {!isSimple && (
+            <>
+              <div className="flex h-9 items-center gap-1 rounded-xl border border-slate-800 bg-[#131822] p-1">
+                <button
+                  type="button"
+                  onClick={() => setHubView('hub')}
+                  className={`inline-flex h-7 items-center whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                    hubView === 'hub'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Hub &amp; Creator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHubView('octagon')}
+                  className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                    hubView === 'octagon'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Sonic Octagon
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHubView('inspector')}
+                  className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                    hubView === 'inspector'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <ListMusic className="h-3.5 w-3.5" />
+                  Inspector
+                </button>
+              </div>
+              <Link
+                to="/builder"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Rule Builder
+              </Link>
+            </>
+          )}
           {managed.length > 0 && status?.spotifyConnected && (
             <button
               type="button"
@@ -766,18 +788,20 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#131822]/70 px-3.5 py-2 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-2">
-            <Folder className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-            <span>
-              <strong className="text-slate-200">Spotify Folder Tip:</strong> Drag any Spotilike
-              playlist into a folder in Spotify Desktop — it keeps auto-updating in-place forever.
+        {!isSimple && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#131822]/70 px-3.5 py-2 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-2">
+              <Folder className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <span>
+                <strong className="text-slate-200">Spotify Folder Tip:</strong> Drag any Spotilike
+                playlist into a folder in Spotify Desktop — it keeps auto-updating in-place forever.
+              </span>
             </span>
-          </span>
-          <Link to="/settings" className="text-emerald-400 hover:underline font-medium shrink-0">
-            Set Naming Prefix →
-          </Link>
-        </div>
+            <Link to="/settings" className="text-emerald-400 hover:underline font-medium shrink-0">
+              Set Naming Prefix →
+            </Link>
+          </div>
+        )}
 
         {loading ? (
           <div className="rounded-2xl border border-slate-800 bg-[#131822] p-8 text-center text-sm text-slate-500">
@@ -862,6 +886,37 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   </div>
                 )}
 
+                {isSimple ? (
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSyncOne(pl.id)}
+                        disabled={busyId === pl.id || !status?.spotifyConnected}
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${busyId === pl.id ? 'animate-spin' : ''}`} />
+                        Sync Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleEnabled(pl)}
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-[#0B0E14] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 cursor-pointer"
+                      >
+                        {pl.enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                        {pl.enabled ? 'Pause' : 'Resume'}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(pl)}
+                      title="Delete playlist"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#0B0E14] text-slate-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
                 <div className="mt-4 space-y-2 border-t border-slate-800/80 pt-3">
                   {/* Primary Actions Row — uniform h-8 single-line pills */}
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -960,8 +1015,25 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             ))}
+          </div>
+        )}
+
+        {isSimple && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/70 bg-[#131822]/60 px-4 py-3 text-xs text-slate-400">
+            <span>
+              Using <strong className="text-emerald-300">Simple Mode</strong> — clean 1-click
+              auto-updating playlists. Want AI prompts, Sonic DNA sliders, or new song discovery?
+            </span>
+            <button
+              type="button"
+              onClick={() => setUiMode('advanced')}
+              className="rounded-lg border border-violet-500/40 bg-violet-500/15 px-3 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/25 cursor-pointer"
+            >
+              Unlock Advanced Mode →
+            </button>
           </div>
         )}
       </section>
@@ -987,7 +1059,33 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           )}
         </div>
 
-        {/* Category Tabs — Grouped into Interactive Studios, Curated Vibes & Core Library */}
+        {/* Category Tabs — Simple Mode shows classic 1-row Taxonomy; Advanced shows Studios + Curated + Library */}
+        {isSimple ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {TAXONOMY_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id && !search.trim();
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveTab(tab.id);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
         <div className="space-y-2">
           <div className="flex items-start gap-3">
             <span className="w-16 shrink-0 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -1079,6 +1177,7 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
             </div>
           </div>
         </div>
+        )}
 
         {/* Preset Cards, Playlist DNA, or AI Prompt Studio Tab */}
         {activeTab === 'dna' && !search.trim() ? (
@@ -1283,15 +1382,33 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   <button
                     type="button"
                     disabled={busyId === preset.key}
-                    onClick={() => openCreateModalForPreset(preset)}
+                    onClick={() =>
+                      isSimple ? void handleCreatePreset(preset) : openCreateModalForPreset(preset)
+                    }
                     className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800 px-3 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Create
+                    {busyId === preset.key ? 'Creating...' : 'Create'}
                   </button>
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {isSimple && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/70 bg-[#131822]/60 px-4 py-3 text-xs text-slate-400">
+            <span>
+              Using <strong className="text-emerald-300">Simple Mode</strong> — clean 1-click
+              auto-updating playlists. Want AI prompts, Sonic DNA sliders, or new song discovery?
+            </span>
+            <button
+              type="button"
+              onClick={() => setUiMode('advanced')}
+              className="rounded-lg border border-violet-500/40 bg-violet-500/15 px-3 py-1 text-xs font-semibold text-violet-300 hover:bg-violet-500/25 cursor-pointer"
+            >
+              Unlock Advanced Mode →
+            </button>
           </div>
         )}
       </section>
