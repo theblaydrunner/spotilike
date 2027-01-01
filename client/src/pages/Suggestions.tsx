@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Ban,
@@ -7,6 +8,7 @@ import {
   ExternalLink,
   Heart,
   Music,
+  Network,
   Pause,
   Play,
   Send,
@@ -17,9 +19,11 @@ import {
 import {
   api,
   type AppStatus,
+  type ExploreKind,
   type ManagedPlaylist,
   type StagedSuggestion,
 } from '../lib/api';
+import { SimilarityExplorer } from '../components/SimilarityExplorer';
 import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
 
 interface SuggestionsProps {
@@ -28,7 +32,25 @@ interface SuggestionsProps {
 }
 
 export function Suggestions({ status }: SuggestionsProps) {
-  const [tab, setTab] = useState<'tracks' | 'octagon'>('tracks');
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const urlKind = searchParams.get('kind') as ExploreKind | null;
+  const urlQuery = searchParams.get('q') || '';
+  const urlArtist = searchParams.get('artist') || '';
+
+  const [tab, setTab] = useState<'explore' | 'tracks' | 'octagon'>(
+    urlTab === 'explore' || urlQuery ? 'explore' : 'tracks'
+  );
+
+  useEffect(() => {
+    if (urlTab === 'explore' || urlQuery) {
+      setTab('explore');
+    } else if (urlTab === 'octagon') {
+      setTab('octagon');
+    } else if (urlTab === 'tracks') {
+      setTab('tracks');
+    }
+  }, [urlTab, urlQuery]);
 
   // Target & tuning state
   const [managedPlaylists, setManagedPlaylists] = useState<ManagedPlaylist[]>([]);
@@ -265,12 +287,26 @@ export function Suggestions({ status }: SuggestionsProps) {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-800 bg-[#131822] p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-[#131822] p-1">
+          <button
+            type="button"
+            onClick={() => setTab('explore')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              tab === 'explore'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Network className="h-3.5 w-3.5" />
+            Similarity Web
+          </button>
           <button
             type="button"
             onClick={() => setTab('tracks')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-              tab === 'tracks' ? 'bg-emerald-500 text-slate-950 font-semibold' : 'text-slate-300'
+              tab === 'tracks'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
@@ -282,7 +318,7 @@ export function Suggestions({ status }: SuggestionsProps) {
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
               tab === 'octagon'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
-                : 'text-slate-300'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -290,6 +326,16 @@ export function Suggestions({ status }: SuggestionsProps) {
           </button>
         </div>
       </div>
+
+      {tab === 'explore' ? (
+        <SimilarityExplorer
+          status={status}
+          initialKind={urlKind || 'artist'}
+          initialQuery={urlQuery}
+          initialArtist={urlArtist}
+        />
+      ) : (
+      <>
 
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
@@ -839,6 +885,8 @@ export function Suggestions({ status }: SuggestionsProps) {
             setTab('tracks');
           }}
         />
+      )}
+      </>
       )}
     </div>
   );

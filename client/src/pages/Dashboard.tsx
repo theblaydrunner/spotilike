@@ -186,7 +186,19 @@ export function Dashboard({ status, onSyncNow }: DashboardProps) {
                       )}
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-white">{t.name}</div>
-                        <div className="truncate text-xs text-slate-400">{t.primaryArtist}</div>
+                        <div className="truncate text-xs text-slate-400">
+                          {isSimple ? (
+                            t.primaryArtist
+                          ) : (
+                            <Link
+                              to={`/discover?tab=explore&kind=artist&q=${encodeURIComponent(t.primaryArtist)}`}
+                              title={`Explore ${t.primaryArtist} in Discover Similarity Web`}
+                              className="hover:text-emerald-400 hover:underline"
+                            >
+                              {t.primaryArtist}
+                            </Link>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-w-[55%]">

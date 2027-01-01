@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowUpDown,
   Columns3,
@@ -510,8 +511,32 @@ export function Library() {
                             <span className="truncate max-w-[200px] sm:max-w-[260px]">{t.name}</span>
                             <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
                           </a>
-                          <div className="truncate text-xs text-slate-400 max-w-[240px]">
-                            {t.artists.map((a) => a.name).join(', ') || t.primaryArtist}
+                          <div className="truncate text-xs text-slate-400 max-w-[260px]">
+                            {isSimple ? (
+                              t.artists.map((a) => a.name).join(', ') || t.primaryArtist
+                            ) : (
+                              <>
+                                <Link
+                                  to={`/discover?tab=explore&kind=artist&q=${encodeURIComponent(t.primaryArtist)}`}
+                                  title={`Explore ${t.primaryArtist} in Similarity Web`}
+                                  className="hover:text-emerald-400 hover:underline"
+                                >
+                                  {t.primaryArtist}
+                                </Link>
+                                {t.albumName && (
+                                  <>
+                                    {' · '}
+                                    <Link
+                                      to={`/discover?tab=explore&kind=album&q=${encodeURIComponent(t.albumName)}&artist=${encodeURIComponent(t.primaryArtist)}`}
+                                      title={`Explore album "${t.albumName}" in Similarity Web`}
+                                      className="text-slate-500 hover:text-violet-300 hover:underline"
+                                    >
+                                      {t.albumName}
+                                    </Link>
+                                  </>
+                                )}
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>

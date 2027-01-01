@@ -1181,6 +1181,32 @@ export const api = {
         body: JSON.stringify({ items, targetPlaylistId }),
       }
     ),
+  exploreSimilarity: (payload: {
+    kind: ExploreKind;
+    query: string;
+    artist?: string;
+    useAi?: boolean;
+  }) =>
+    request<{ ok: boolean; result: ExploreResult }>('/api/discover/explore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createPlaylistFromExplore: (payload: {
+    name: string;
+    description?: string;
+    mode: 'artist_playlist' | 'album_playlist' | 'web_blend';
+    tracks: Array<{ title: string; artist: string }>;
+    albums?: Array<{ title: string; artist: string }>;
+    artists?: string[];
+    limit?: number;
+  }) =>
+    request<{ ok: boolean; trackCount: number; spotifyUrl: string }>(
+      '/api/discover/explore/create-playlist',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 };
 
 export interface CoverPalette {
@@ -1364,6 +1390,89 @@ export interface PlaylistDnaReport {
   };
   rotationOffset: number;
   scannedAt: string;
+}
+
+export type ExploreKind = 'artist' | 'album' | 'track' | 'mood';
+
+export interface ExploreSimilarArtist {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  similarity: number;
+  inLibraryCount: number;
+  sharedGenres: string[];
+  justification: string;
+  topTrack?: {
+    title: string;
+    previewUrl: string | null;
+  };
+}
+
+export interface ExploreSimilarAlbum {
+  id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  coverUrl: string | null;
+  similarity: number;
+  relationKind: 'same_artist' | 'cross_artist';
+  inLibraryCount: number;
+  justification: string;
+}
+
+export interface ExploreSimilarTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  coverUrl: string | null;
+  previewUrl: string | null;
+  bpm: number | null;
+  inLibrary: boolean;
+  similarity: number;
+  justification: string;
+}
+
+export interface ExploreWebNode {
+  id: string;
+  kind: ExploreKind;
+  label: string;
+  sublabel: string;
+  imageUrl: string | null;
+  similarity: number;
+  inLibraryCount: number;
+  justification: string;
+  previewUrl?: string | null;
+  isCenter?: boolean;
+  relationKind?: 'same_artist' | 'cross_artist';
+}
+
+export interface ExploreWebEdge {
+  source: string;
+  target: string;
+  kind: 'similar_artist' | 'same_artist_album' | 'cross_artist_album' | 'artist_album' | 'similar_track';
+  weight: number;
+}
+
+export interface ExploreResult {
+  center: {
+    kind: ExploreKind;
+    title: string;
+    subtitle: string;
+    imageUrl: string | null;
+    year: number | null;
+    genres: string[];
+    inLibraryCount: number;
+    previewUrl: string | null;
+  };
+  similarArtists: ExploreSimilarArtist[];
+  similarAlbums: ExploreSimilarAlbum[];
+  similarTracks: ExploreSimilarTrack[];
+  graph: {
+    nodes: ExploreWebNode[];
+    edges: ExploreWebEdge[];
+  };
+  aiEnhanced: boolean;
 }
 
 export function formatDuration(ms: number): string {

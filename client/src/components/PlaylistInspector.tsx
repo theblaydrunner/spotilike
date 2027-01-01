@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Check,
   ExternalLink,
@@ -601,14 +602,26 @@ export function PlaylistInspector({
                               {t.name}
                             </a>
                             <div className="truncate max-w-[240px] text-[11px] text-slate-400">
-                              {t.artists.join(', ')}
+                              <Link
+                                to={`/discover?tab=explore&kind=artist&q=${encodeURIComponent(t.primaryArtist || t.artists[0] || '')}`}
+                                title={`Explore ${t.primaryArtist} in Discover Similarity Web`}
+                                className="hover:text-emerald-400 hover:underline"
+                              >
+                                {t.artists.join(', ')}
+                              </Link>
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="hidden md:table-cell px-3 py-2.5">
                         <div className="truncate max-w-[220px] text-slate-300">
-                          {t.albumName}
+                          <Link
+                            to={`/discover?tab=explore&kind=album&q=${encodeURIComponent(t.albumName)}&artist=${encodeURIComponent(t.primaryArtist || '')}`}
+                            title={`Explore album "${t.albumName}" in Discover Similarity Web`}
+                            className="hover:text-violet-300 hover:underline"
+                          >
+                            {t.albumName}
+                          </Link>
                           {t.releaseYear ? ` (${t.releaseYear})` : ''}
                         </div>
                         {(t.genres.length > 0 || t.vibes.length > 0) && (

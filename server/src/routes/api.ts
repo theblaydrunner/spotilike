@@ -156,6 +156,11 @@ import {
   unfollowSpotifyPlaylist,
 } from '../spotify.js';
 import { resolveTrackToSpotify } from '../suggestions/resolver.js';
+import {
+  createPlaylistFromExplore,
+  runSimilarityExplore,
+  type ExploreKind,
+} from '../suggestions/explorer.js';
 import { getLiveSyncState, runLikedSongsSync } from '../sync.js';
 import { getSyncIntervalMinutes, startSyncWorker } from '../worker.js';
 
@@ -2441,6 +2446,64 @@ apiRouter.post('/suggestions/octagon-discover', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Sonic Octagon discovery failed.',
+    });
+  }
+});
+
+// --- Sonic Similarity Explorer & Electric Web (v2.11.0) ---
+
+apiRouter.post('/discover/explore', async (req, res) => {
+  try {
+    const rawKind = typeof req.body?.kind === 'string' ? req.body.kind : 'artist';
+    const validKinds: ExploreKind[] = ['artist', 'album', 'track', 'mood'];
+    const kind: ExploreKind = validKinds.includes(rawKind as ExploreKind)
+      ? (rawKind as ExploreKind)
+      : 'artist';
+    const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    const artist = typeof req.body?.artist === 'string' ? req.body.artist.trim() : undefined;
+    const useAi = Boolean(req.body?.useAi);
+    if (!query) {
+      res.status(400).json({ error: 'Please enter an artist, album, song, or mood to explore.' });
+      return;
+    }
+    const result = await runSimilarityExplore({ kind, query, artist, useAi });
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Similarity exploration failed.',
+    });
+  }
+});
+
+apiRouter.post('/discover/explore/create-playlist', async (req, res) => {
+  try {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description =
+      typeof req.body?.description === 'string' ? req.body.description.trim() : undefined;
+    const mode =
+      req.body?.mode === 'artist_playlist' ||
+      req.body?.mode === 'album_playlist' ||
+      req.body?.mode === 'web_blend'
+        ? req.body.mode
+        : 'web_blend';
+    const tracks = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
+    const albums = Array.isArray(req.body?.albums) ? req.body.albums : undefined;
+    const artists = Array.isArray(req.body?.artists) ? req.body.artists : undefined;
+    const limit = Number(req.body?.limit || 30);
+
+    const out = await createPlaylistFromExplore({
+      name: name || 'Spotilike Sonic Web Mix',
+      description,
+      mode,
+      tracks,
+      albums,
+      artists,
+      limit,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to create playlist from explorer.',
     });
   }
 });
