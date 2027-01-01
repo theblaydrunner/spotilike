@@ -68,6 +68,11 @@ export function SimilarityExplorer({
   const [notice, setNotice] = useState<{ text: string; url?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const [catalogTab, setCatalogTab] = useState<
+    'recommended' | 'popular' | 'hidden' | 'liked'
+  >('recommended');
+  const [checkedCatIds, setCheckedCatIds] = useState<Set<string>>(new Set());
+  const [batchLiking, setBatchLiking] = useState(false);
 
   // 30s audio preview
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -115,6 +120,8 @@ export function SimilarityExplorer({
         useAi: Boolean(options?.useAi),
       });
       setResult(res.result);
+      setCheckedCatIds(new Set());
+      setCatalogTab('recommended');
       const centerNode = res.result.graph.nodes.find((n) => n.isCenter) || null;
       setSelectedNode(centerNode);
       if (options?.pushTrail !== false) {
@@ -231,6 +238,51 @@ export function SimilarityExplorer({
       setLikedIds((prev) => new Set(prev).add(id));
     } catch {
       // ignore
+    }
+  };
+
+  const toggleCatCheck = (id: string) => {
+    setCheckedCatIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBatchLikeSelected = async () => {
+    if (!result?.artistCatalog || checkedCatIds.size === 0) return;
+    const allUnowned = [
+      ...result.artistCatalog.recommendedForYou,
+      ...result.artistCatalog.mostPopular,
+      ...result.artistCatalog.hiddenGems,
+    ];
+    const byId = new Map(allUnowned.map((t) => [t.id, t]));
+    const picked = Array.from(checkedCatIds)
+      .map((id) => byId.get(id))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t && !likedIds.has(t.id)));
+    if (picked.length === 0) return;
+
+    setBatchLiking(true);
+    let added = 0;
+    try {
+      for (const tr of picked) {
+        try {
+          await api.likeRadarTrack(tr.title, tr.artist);
+          setLikedIds((prev) => new Set(prev).add(tr.id));
+          added += 1;
+        } catch {
+          // continue liking others
+        }
+      }
+      setCheckedCatIds(new Set());
+      if (added > 0) {
+        setNotice({
+          text: `Added ${added} ${result.center.title} track${added === 1 ? '' : 's'} to your Spotify Liked Songs!`,
+        });
+      }
+    } finally {
+      setBatchLiking(false);
     }
   };
 
@@ -516,6 +568,182 @@ export function SimilarityExplorer({
               {creatingMode === 'web_blend' ? 'Creating...' : 'Create Electric Web Mix'}
             </button>
           </div>
+
+          {/* Artist Deep-Dive Catalog (Matches Your Vibe / Most Popular / Hidden Gems / Already Liked) */}
+          {result.center.kind === 'artist' && result.artistCatalog && (
+            <div className="rounded-2xl border border-emerald-500/25 bg-[#131822] p-5 space-y-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <Music className="h-4 w-4 text-emerald-400" />
+                    Explore {result.center.title}&apos;s Catalog
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {result.artistCatalog.likedTracks.length > 0
+                      ? `You already like ${result.artistCatalog.likedTracks.length} ${result.center.title} track${result.artistCatalog.likedTracks.length === 1 ? '' : 's'} (e.g. "${result.artistCatalog.likedTracks[0].title}"). Check any songs below to add straight to your Liked Songs.`
+                      : `Browse ${result.center.title}'s biggest hits and deep cuts — preview and Like straight to Spotify.`}
+                  </p>
+                </div>
+
+                {checkedCatIds.size > 0 && (
+                  <button
+                    type="button"
+                    disabled={batchLiking}
+                    onClick={() => void handleBatchLikeSelected()}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Heart className="h-3.5 w-3.5 fill-current" />
+                    {batchLiking
+                      ? 'Liking...'
+                      : `Like Selected (${checkedCatIds.size}) to Spotify`}
+                  </button>
+                )}
+              </div>
+
+              {/* Catalog Sub-Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'recommended',
+                      label: `Matches Your Vibe (${result.artistCatalog.recommendedForYou.length})`,
+                    },
+                    {
+                      id: 'popular',
+                      label: `Most Popular (${result.artistCatalog.mostPopular.length})`,
+                    },
+                    {
+                      id: 'hidden',
+                      label: `Hidden Gems / Least Popular (${result.artistCatalog.hiddenGems.length})`,
+                    },
+                    {
+                      id: 'liked',
+                      label: `In Your Likes (${result.artistCatalog.likedTracks.length})`,
+                    },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setCatalogTab(t.id)}
+                    className={`h-8 rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
+                      catalogTab === t.id
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'border border-slate-800 bg-[#0B0E14] text-slate-300 hover:border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {(() => {
+                const list =
+                  catalogTab === 'recommended'
+                    ? result.artistCatalog.recommendedForYou
+                    : catalogTab === 'popular'
+                    ? result.artistCatalog.mostPopular
+                    : catalogTab === 'hidden'
+                    ? result.artistCatalog.hiddenGems
+                    : result.artistCatalog.likedTracks;
+
+                if (list.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                      No tracks in this tab yet.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {list.map((tr) => {
+                      const isLiked = tr.inLibrary || likedIds.has(tr.id);
+                      const isChecked = checkedCatIds.has(tr.id);
+                      return (
+                        <div
+                          key={tr.id}
+                          className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 transition ${
+                            isChecked
+                              ? 'border-emerald-500/50 bg-emerald-500/10'
+                              : 'border-slate-800/80 bg-[#0B0E14] hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {!isLiked && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleCatCheck(tr.id)}
+                                className="h-3.5 w-3.5 shrink-0 accent-emerald-500 cursor-pointer"
+                              />
+                            )}
+                            {tr.coverUrl ? (
+                              <img
+                                src={tr.coverUrl}
+                                alt={tr.title}
+                                className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-500">
+                                <Music className="h-4 w-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => void runExplore('track', tr.title, tr.artist)}
+                                className="block truncate text-left text-xs font-semibold text-white hover:text-emerald-300 cursor-pointer"
+                              >
+                                {tr.title}
+                              </button>
+                              <div className="truncate text-[10px] text-slate-400">
+                                {tr.reason}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {tr.previewUrl && (
+                              <button
+                                type="button"
+                                onClick={() => togglePreview(tr.id, tr.previewUrl)}
+                                title="Play 30s preview"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 text-slate-300 hover:text-emerald-400 cursor-pointer"
+                              >
+                                {playingKey === tr.id ? (
+                                  <Pause className="h-3 w-3 text-emerald-400" />
+                                ) : (
+                                  <Play className="h-3 w-3" />
+                                )}
+                              </button>
+                            )}
+                            {!isLiked ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleLikeTrack(tr.id, tr.title, tr.artist)}
+                                title="Add to Spotify Liked Songs"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 text-slate-400 hover:border-emerald-500/40 hover:text-emerald-400 cursor-pointer"
+                              >
+                                <Heart className="h-3 w-3" />
+                              </button>
+                            ) : (
+                              <span
+                                title="In your Liked Songs"
+                                className="inline-flex h-7 w-7 items-center justify-center text-emerald-400"
+                              >
+                                <Heart className="h-3 w-3 fill-current" />
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
 
           {/* Visual Electric Web + Selected Node Inspector */}
           {(viewMode === 'split' || viewMode === 'web') && (

@@ -1,4 +1,4 @@
-import { getAllTracks, getSetting, getSpotifyAuth, type TrackRecord } from '../db.js';
+import { getAllTracks, getSetting, getSpotifyAuth, listManagedPlaylists, type TrackRecord } from '../db.js';
 import { callAiPrompt } from '../enrichment/llm.js';
 import { getEnrichmentSettings } from '../enrichment/pipeline.js';
 import { getTrackSonicDna } from '../enrichment/sonicDna.js';
@@ -69,6 +69,20 @@ export interface ExploreWebEdge {
   weight: number;
 }
 
+export interface ArtistCatalogTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  year: number | null;
+  coverUrl: string | null;
+  previewUrl: string | null;
+  bpm: number | null;
+  rank: number;
+  inLibrary: boolean;
+  reason: string;
+}
+
 export interface ExploreResult {
   center: {
     kind: ExploreKind;
@@ -80,6 +94,12 @@ export interface ExploreResult {
     inLibraryCount: number;
     previewUrl: string | null;
   };
+  artistCatalog?: {
+    likedTracks: ArtistCatalogTrack[];
+    recommendedForYou: ArtistCatalogTrack[];
+    mostPopular: ArtistCatalogTrack[];
+    hiddenGems: ArtistCatalogTrack[];
+  };
   similarArtists: ExploreSimilarArtist[];
   similarAlbums: ExploreSimilarAlbum[];
   similarTracks: ExploreSimilarTrack[];
@@ -88,6 +108,36 @@ export interface ExploreResult {
     edges: ExploreWebEdge[];
   };
   aiEnhanced: boolean;
+}
+
+export interface DiscoverHomeFeed {
+  recommendedTracks: Array<{
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    coverUrl: string | null;
+    previewUrl: string | null;
+    bpm: number | null;
+    reason: string;
+    seedArtist: string;
+  }>;
+  recommendedAlbums: Array<{
+    id: string;
+    title: string;
+    artist: string;
+    year: number | null;
+    coverUrl: string | null;
+    reason: string;
+    contextLabel: string;
+  }>;
+  featuredArtists: Array<{
+    name: string;
+    likedCount: number;
+    imageUrl: string | null;
+    topGenre: string | null;
+  }>;
+  generatedAt: string;
 }
 
 async function deezerJson<T>(url: string): Promise<T | null> {
@@ -204,6 +254,7 @@ export async function runSimilarityExplore(options: {
   const similarArtists: ExploreSimilarArtist[] = [];
   const similarAlbums: ExploreSimilarAlbum[] = [];
   const similarTracks: ExploreSimilarTrack[] = [];
+  let artistCatalog: ExploreResult['artistCatalog'];
 
   const seenArtistKeys = new Set<string>();
   const seenAlbumKeys = new Set<string>();
@@ -359,9 +410,100 @@ export async function runSimilarityExplore(options: {
         `https://api.deezer.com/artist/${centerArtist.id}/albums?limit=18`
       ),
       deezerJson<{ data?: DzTrack[] }>(
-        `https://api.deezer.com/artist/${centerArtist.id}/top?limit=10`
+        `https://api.deezer.com/artist/${centerArtist.id}/top?limit=35`
       ),
     ]);
+
+    // Build Artist Deep-Dive Catalog (Liked vs Matches Your Vibe vs Most Popular vs Hidden Gems)
+    if (kind === 'artist') {
+      const akCenter = normalizeArtistSimple(centerArtist.name);
+      const userLikedByArtist = allTracks.filter(
+        (t) => normalizeArtistSimple(t.primary_artist) === akCenter
+      );
+      const likedAvgBpm =
+        userLikedByArtist.length > 0
+          ? userLikedByArtist.reduce((acc, t) => acc + getTrackSonicDna(t).bpm, 0) /
+            userLikedByArtist.length
+          : 0;
+      const likedTrackNames = userLikedByArtist.slice(0, 3).map((t) => t.name);
+
+      const likedCatalog: ArtistCatalogTrack[] = userLikedByArtist.slice(0, 15).map((t) => ({
+        id: t.id,
+        title: t.name,
+        artist: t.primary_artist,
+        album: t.album_name,
+        year: t.release_year,
+        coverUrl: t.album_image_url || centerImage,
+        previewUrl: null,
+        bpm: t.bpm ? Math.round(t.bpm) : null,
+        rank: t.popularity || 50,
+        inLibrary: true,
+        reason: 'In your Liked Songs',
+      }));
+
+      const unownedCatalog: ArtistCatalogTrack[] = [];
+      const seenCatFp = new Set<string>();
+      for (const dt of ownTopRes?.data || []) {
+        const fp = canonicalTrackFingerprint({
+          name: dt.title,
+          primary_artist: dt.artist?.name || centerArtist.name,
+        });
+        if (seenCatFp.has(fp) || lib.ownedFps.has(fp)) continue;
+        seenCatFp.add(fp);
+        const bpm = dt.bpm && dt.bpm > 40 ? Math.round(dt.bpm) : null;
+        const bpmDiff = bpm && likedAvgBpm > 0 ? Math.abs(bpm - likedAvgBpm) : 25;
+        const vibeHint =
+          likedTrackNames.length > 0
+            ? bpm && bpmDiff <= 18
+              ? `Matches your "${likedTrackNames[0]}" tempo (~${bpm} BPM)`
+              : `Recommended next to "${likedTrackNames[0]}"`
+            : `Essential ${centerArtist.name} cut`;
+        unownedCatalog.push({
+          id: `cat-${dt.id}`,
+          title: dt.title,
+          artist: dt.artist?.name || centerArtist.name,
+          album: dt.album?.title || '',
+          year: null,
+          coverUrl: dt.album?.cover_medium || centerImage,
+          previewUrl: dt.preview || null,
+          bpm,
+          rank: dt.rank || 0,
+          inLibrary: false,
+          reason: vibeHint,
+        });
+      }
+
+      const mostPopular = [...unownedCatalog]
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, 14)
+        .map((t, idx) => ({
+          ...t,
+          reason: `#${idx + 1} most popular unowned ${centerArtist!.name} track`,
+        }));
+
+      const hiddenGems = [...unownedCatalog]
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, 14)
+        .map((t) => ({
+          ...t,
+          reason: `Deep cut / lesser-known ${centerArtist!.name} gem`,
+        }));
+
+      const recommendedForYou = [...unownedCatalog]
+        .sort((a, b) => {
+          const da = a.bpm && likedAvgBpm > 0 ? Math.abs(a.bpm - likedAvgBpm) : 30;
+          const db = b.bpm && likedAvgBpm > 0 ? Math.abs(b.bpm - likedAvgBpm) : 30;
+          return da - db || b.rank - a.rank;
+        })
+        .slice(0, 14);
+
+      artistCatalog = {
+        likedTracks: likedCatalog,
+        recommendedForYou,
+        mostPopular,
+        hiddenGems,
+      };
+    }
 
     // Own top tracks (great for artist/album playlists & previews)
     if (ownTopRes?.data) {
@@ -734,12 +876,135 @@ ${albList}`;
       inLibraryCount: centerInLib,
       previewUrl: centerPreview,
     },
+    artistCatalog,
     similarArtists,
     similarAlbums,
     similarTracks,
     graph: { nodes, edges },
     aiEnhanced,
   };
+}
+
+let cachedDiscoverHome: { feed: DiscoverHomeFeed; at: number } | null = null;
+
+export async function buildDiscoverHome(forceRefresh = false): Promise<DiscoverHomeFeed> {
+  if (!forceRefresh && cachedDiscoverHome && Date.now() - cachedDiscoverHome.at < 10 * 60 * 1000) {
+    return cachedDiscoverHome.feed;
+  }
+
+  const allTracks = getAllTracks();
+  const lib = buildLibraryIndexes(allTracks);
+  const managed = listManagedPlaylists();
+
+  // Rank user's top artists from Liked Songs
+  const artStats = new Map<string, { name: string; count: number; img: string | null }>();
+  for (const t of allTracks) {
+    const ak = normalizeArtistSimple(t.primary_artist);
+    const cur = artStats.get(ak) || {
+      name: t.primary_artist,
+      count: 0,
+      img: t.album_image_url || null,
+    };
+    cur.count += 1;
+    if (!cur.img && t.album_image_url) cur.img = t.album_image_url;
+    artStats.set(ak, cur);
+  }
+  const rankedArtists = Array.from(artStats.values()).sort((a, b) => b.count - a.count);
+
+  const featuredArtists = rankedArtists.slice(0, 10).map((a) => {
+    const ak = normalizeArtistSimple(a.name);
+    const topGenre = Array.from(lib.artistGenres.get(ak) || [])[0] || null;
+    return {
+      name: a.name,
+      likedCount: a.count,
+      imageUrl: a.img,
+      topGenre,
+    };
+  });
+
+  // Pick 4 seed artists (shuffled slightly on refresh so Discover Home feels fresh)
+  const pool = rankedArtists.slice(0, 16);
+  const pickedSeeds = forceRefresh
+    ? [...pool].sort(() => Math.random() - 0.5).slice(0, 4)
+    : pool.slice(0, 4);
+
+  const recommendedTracks: DiscoverHomeFeed['recommendedTracks'] = [];
+  const recommendedAlbums: DiscoverHomeFeed['recommendedAlbums'] = [];
+  const seenTr = new Set<string>();
+  const seenAlb = new Set<string>();
+
+  await Promise.all(
+    pickedSeeds.map(async (seed) => {
+      const aSearch = await deezerJson<{ data?: DzArtist[] }>(
+        `https://api.deezer.com/search/artist?q=${encodeURIComponent(seed.name)}&limit=1`
+      );
+      const dzArt = aSearch?.data?.[0];
+      if (!dzArt) return;
+
+      const relRes = await deezerJson<{ data?: DzArtist[] }>(
+        `https://api.deezer.com/artist/${dzArt.id}/related?limit=4`
+      );
+      const related = (relRes?.data || []).slice(0, 3);
+
+      await Promise.all(
+        related.map(async (ra) => {
+          const [topRes, albRes] = await Promise.all([
+            deezerJson<{ data?: DzTrack[] }>(`https://api.deezer.com/artist/${ra.id}/top?limit=4`),
+            deezerJson<{ data?: DzAlbum[] }>(
+              `https://api.deezer.com/artist/${ra.id}/albums?limit=5`
+            ),
+          ]);
+          for (const tr of topRes?.data || []) {
+            if (recommendedTracks.length >= 16) break;
+            const fp = canonicalTrackFingerprint({ name: tr.title, primary_artist: ra.name });
+            if (seenTr.has(fp) || lib.ownedFps.has(fp)) continue;
+            seenTr.add(fp);
+            recommendedTracks.push({
+              id: `home-tr-${tr.id}`,
+              title: tr.title,
+              artist: ra.name,
+              album: tr.album?.title || '',
+              coverUrl: tr.album?.cover_medium || ra.picture_medium || null,
+              previewUrl: tr.preview || null,
+              bpm: tr.bpm && tr.bpm > 40 ? Math.round(tr.bpm) : null,
+              reason: `Because you like ${seed.name}`,
+              seedArtist: seed.name,
+            });
+            break;
+          }
+          const bestAlb = (albRes?.data || []).find(isStudioAlbum);
+          if (bestAlb && recommendedAlbums.length < 10) {
+            const ak = normalizeArtistSimple(ra.name);
+            const albKey = `${bestAlb.title.toLowerCase().trim()}::${ak}`;
+            if (!seenAlb.has(albKey) && (lib.albumCount.get(albKey) || 0) === 0) {
+              seenAlb.add(albKey);
+              const plContext = managed[0]?.name;
+              recommendedAlbums.push({
+                id: `home-alb-${bestAlb.id}`,
+                title: bestAlb.title,
+                artist: ra.name,
+                year: parseYear(bestAlb.release_date),
+                coverUrl: bestAlb.cover_big || bestAlb.cover_medium || null,
+                reason: plContext
+                  ? `Matches "${plContext}" & your ${seed.name} likes`
+                  : `Because you love ${seed.name}`,
+                contextLabel: plContext || seed.name,
+              });
+            }
+          }
+        })
+      );
+    })
+  );
+
+  const feed: DiscoverHomeFeed = {
+    recommendedTracks: recommendedTracks.slice(0, 12),
+    recommendedAlbums: recommendedAlbums.slice(0, 8),
+    featuredArtists,
+    generatedAt: new Date().toISOString(),
+  };
+  cachedDiscoverHome = { feed, at: Date.now() };
+  return feed;
 }
 
 export async function createPlaylistFromExplore(options: {

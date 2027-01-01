@@ -157,6 +157,7 @@ import {
 } from '../spotify.js';
 import { resolveTrackToSpotify } from '../suggestions/resolver.js';
 import {
+  buildDiscoverHome,
   createPlaylistFromExplore,
   runSimilarityExplore,
   type ExploreKind,
@@ -2450,7 +2451,19 @@ apiRouter.post('/suggestions/octagon-discover', async (req, res) => {
   }
 });
 
-// --- Sonic Similarity Explorer & Electric Web (v2.11.0) ---
+// --- Sonic Similarity Explorer & Electric Web (v2.11.0 / v2.12.0) ---
+
+apiRouter.get('/discover/home', async (req, res) => {
+  try {
+    const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const feed = await buildDiscoverHome(refresh);
+    res.json({ ok: true, feed });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to load Discover Home feed.',
+    });
+  }
+});
 
 apiRouter.post('/discover/explore', async (req, res) => {
   try {

@@ -1191,6 +1191,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getDiscoverHome: (refresh = false) =>
+    request<{ ok: boolean; feed: DiscoverHomeFeed }>(
+      `/api/discover/home${refresh ? '?refresh=1' : ''}`
+    ),
   createPlaylistFromExplore: (payload: {
     name: string;
     description?: string;
@@ -1454,6 +1458,50 @@ export interface ExploreWebEdge {
   weight: number;
 }
 
+export interface ArtistCatalogTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  year: number | null;
+  coverUrl: string | null;
+  previewUrl: string | null;
+  bpm: number | null;
+  rank: number;
+  inLibrary: boolean;
+  reason: string;
+}
+
+export interface DiscoverHomeFeed {
+  recommendedTracks: Array<{
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    coverUrl: string | null;
+    previewUrl: string | null;
+    bpm: number | null;
+    reason: string;
+    seedArtist: string;
+  }>;
+  recommendedAlbums: Array<{
+    id: string;
+    title: string;
+    artist: string;
+    year: number | null;
+    coverUrl: string | null;
+    reason: string;
+    contextLabel: string;
+  }>;
+  featuredArtists: Array<{
+    name: string;
+    likedCount: number;
+    imageUrl: string | null;
+    topGenre: string | null;
+  }>;
+  generatedAt: string;
+}
+
 export interface ExploreResult {
   center: {
     kind: ExploreKind;
@@ -1464,6 +1512,12 @@ export interface ExploreResult {
     genres: string[];
     inLibraryCount: number;
     previewUrl: string | null;
+  };
+  artistCatalog?: {
+    likedTracks: ArtistCatalogTrack[];
+    recommendedForYou: ArtistCatalogTrack[];
+    mostPopular: ArtistCatalogTrack[];
+    hiddenGems: ArtistCatalogTrack[];
   };
   similarArtists: ExploreSimilarArtist[];
   similarAlbums: ExploreSimilarAlbum[];

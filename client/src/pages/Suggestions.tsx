@@ -7,6 +7,7 @@ import {
   Compass,
   ExternalLink,
   Heart,
+  Home,
   Music,
   Network,
   Pause,
@@ -23,6 +24,7 @@ import {
   type ManagedPlaylist,
   type StagedSuggestion,
 } from '../lib/api';
+import { DiscoverHome } from '../components/DiscoverHome';
 import { SimilarityExplorer } from '../components/SimilarityExplorer';
 import { SonicOctagonCreator } from '../components/SonicOctagonCreator';
 
@@ -32,25 +34,49 @@ interface SuggestionsProps {
 }
 
 export function Suggestions({ status }: SuggestionsProps) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
   const urlKind = searchParams.get('kind') as ExploreKind | null;
   const urlQuery = searchParams.get('q') || '';
   const urlArtist = searchParams.get('artist') || '';
 
-  const [tab, setTab] = useState<'explore' | 'tracks' | 'octagon'>(
-    urlTab === 'explore' || urlQuery ? 'explore' : 'tracks'
+  const [tab, setTab] = useState<'home' | 'explore' | 'tracks' | 'octagon'>(
+    urlTab === 'explore' || urlQuery
+      ? 'explore'
+      : urlTab === 'tracks'
+      ? 'tracks'
+      : urlTab === 'octagon'
+      ? 'octagon'
+      : 'home'
   );
+  const [exploreJump, setExploreJump] = useState<{
+    kind: ExploreKind;
+    query: string;
+    artist?: string;
+  }>({
+    kind: urlKind || 'artist',
+    query: urlQuery,
+    artist: urlArtist,
+  });
 
   useEffect(() => {
     if (urlTab === 'explore' || urlQuery) {
+      setExploreJump({ kind: urlKind || 'artist', query: urlQuery, artist: urlArtist });
       setTab('explore');
     } else if (urlTab === 'octagon') {
       setTab('octagon');
     } else if (urlTab === 'tracks') {
       setTab('tracks');
     }
-  }, [urlTab, urlQuery]);
+  }, [urlTab, urlKind, urlQuery, urlArtist]);
+
+  const jumpToExplore = (kind: ExploreKind, query: string, artist?: string) => {
+    setExploreJump({ kind, query, artist });
+    setTab('explore');
+    const next: Record<string, string> = { tab: 'explore', kind, q: query };
+    if (artist) next.artist = artist;
+    setSearchParams(next, { replace: true });
+  };
 
   // Target & tuning state
   const [managedPlaylists, setManagedPlaylists] = useState<ManagedPlaylist[]>([]);
@@ -290,49 +316,66 @@ export function Suggestions({ status }: SuggestionsProps) {
         <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-[#131822] p-1">
           <button
             type="button"
+            onClick={() => setTab('home')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              tab === 'home'
+                ? 'bg-emerald-500 text-slate-950 font-semibold'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Home className="h-3.5 w-3.5" />
+            Discover Home
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('explore')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
               tab === 'explore'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Network className="h-3.5 w-3.5" />
-            Similarity Web
+            Artist &amp; Web Explorer
           </button>
           <button
             type="button"
             onClick={() => setTab('tracks')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
               tab === 'tracks'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
-            Track Suggestions
+            Suggestions Engine
           </button>
           <button
             type="button"
             onClick={() => setTab('octagon')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
               tab === 'octagon'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Sonic Octagon (All-New)
+            Sonic Octagon
           </button>
         </div>
       </div>
 
-      {tab === 'explore' ? (
+      {tab === 'home' ? (
+        <DiscoverHome
+          onOpenExplore={(k, q, a) => jumpToExplore(k, q, a)}
+          onJumpTab={(nextTab) => setTab(nextTab)}
+        />
+      ) : tab === 'explore' ? (
         <SimilarityExplorer
           status={status}
-          initialKind={urlKind || 'artist'}
-          initialQuery={urlQuery}
-          initialArtist={urlArtist}
+          initialKind={exploreJump.kind}
+          initialQuery={exploreJump.query}
+          initialArtist={exploreJump.artist}
         />
       ) : (
       <>
@@ -784,8 +827,27 @@ export function Suggestions({ status }: SuggestionsProps) {
                             )}
                           </div>
                           <div className="truncate text-xs text-slate-400">
-                            {item.artist}
-                            {item.album ? ` • ${item.album}` : ''}
+                            <button
+                              type="button"
+                              onClick={() => jumpToExplore('artist', item.artist)}
+                              title={`Open ${item.artist} Artist Page & Electric Web`}
+                              className="hover:text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              {item.artist}
+                            </button>
+                            {item.album && (
+                              <>
+                                {' • '}
+                                <button
+                                  type="button"
+                                  onClick={() => jumpToExplore('album', item.album, item.artist)}
+                                  title={`Open album "${item.album}" in Similarity Web`}
+                                  className="hover:text-violet-300 hover:underline cursor-pointer"
+                                >
+                                  {item.album}
+                                </button>
+                              </>
+                            )}
                             {item.reason ? ` — ${item.reason}` : ''}
                           </div>
                         </div>
