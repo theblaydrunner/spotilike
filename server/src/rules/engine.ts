@@ -471,8 +471,28 @@ export function evaluatePlaylistWithCuration(
     now?: Date;
   }
 ): CurationResult {
-  const baseMatched = evaluatePlaylistRule(rule, allTracks, options?.now);
+  let baseMatched = evaluatePlaylistRule(rule, allTracks, options?.now);
   const relevanceScores = computeRuleRelevanceScores(rule, baseMatched);
+
+  // Public Playlist DNA Consensus Blending (v2.9.0)
+  const dnaMode = options?.filters?.dnaConsensusMode;
+  const dnaIds = options?.filters?.dnaConsensusTrackIds;
+  if (dnaMode && dnaMode !== 'off' && Array.isArray(dnaIds) && dnaIds.length > 0) {
+    const dnaSet = new Set(dnaIds);
+    if (dnaMode === 'amalgamate') {
+      const present = new Set(baseMatched.map((t) => t.id));
+      const extras = allTracks.filter((t) => dnaSet.has(t.id) && !present.has(t.id));
+      if (extras.length > 0) {
+        baseMatched = [...baseMatched, ...extras];
+      }
+    }
+    for (const t of baseMatched) {
+      if (dnaSet.has(t.id)) {
+        relevanceScores.set(t.id, (relevanceScores.get(t.id) ?? 1) + 3);
+      }
+    }
+  }
+
   const curated = applyCurationFilters(baseMatched, options?.filters, relevanceScores);
 
   if (!options?.overrides || options.overrides.length === 0) {

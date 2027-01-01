@@ -53,15 +53,18 @@ interface PlaylistsProps {
 
 type HubTabId = PresetSection | 'ai_suggested' | 'dna';
 
-const CURATED_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
+const STUDIO_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
   { id: 'dna', label: 'Playlist DNA (Public)', icon: Dna },
+  { id: 'ai_suggested', label: 'AI Prompt Studio', icon: Wand2 },
+];
+
+const CURATED_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
   { id: 'yolo', label: 'YOLO & Conceptual', icon: Zap },
   { id: 'routines', label: 'Routines & Times', icon: Coffee },
   { id: 'places', label: 'Places & Destinations', icon: MapPin },
   { id: 'scenarios', label: 'Activities & Scenarios', icon: Flame },
   { id: 'vibes', label: 'Vibes & Aesthetics', icon: Sparkles },
   { id: 'living', label: 'Living & Flow', icon: RefreshCw },
-  { id: 'ai_suggested', label: 'AI Prompt Studio', icon: Wand2 },
 ];
 
 const TAXONOMY_TABS: Array<{ id: HubTabId; label: string; icon: typeof Sparkles }> = [
@@ -114,9 +117,14 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     autoFillEnabled: boolean; // whether to fill gap when target > library
     stage1Mode: 'dna' | 'ai' | 'both'; // Stage 1 Candidate Harvest
     stage2Mode: 'free' | 'ai'; // Stage 2 Cascade Verification
+    dnaConsensusMode: 'off' | 'boost' | 'amalgamate'; // Public Playlist DNA Consensus Blending
+    dnaConsensusQuery: string;
+    dnaConsensusTrackIds: string[];
+    dnaPreviewStats: { scannedPlaylists: number; matchedTracks: number } | null;
     availableMatches: number;
   } | null>(null);
   const [creatingDraft, setCreatingDraft] = useState(false);
+  const [scanningDraftDna, setScanningDraftDna] = useState(false);
 
   const openCreateModalForPreset = (preset: PlaylistPreset) => {
     const defaultCap = preset.filters?.maxTracks ?? (preset.matchCount > 60 ? 50 : 0);
@@ -137,6 +145,10 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       autoFillEnabled: true,
       stage1Mode: 'dna',
       stage2Mode: 'free',
+      dnaConsensusMode: 'off',
+      dnaConsensusQuery: preset.name,
+      dnaConsensusTrackIds: [],
+      dnaPreviewStats: null,
       availableMatches: preset.matchCount,
     });
   };
@@ -157,8 +169,43 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
       autoFillEnabled: true,
       stage1Mode: 'dna',
       stage2Mode: 'free',
+      dnaConsensusMode: 'off',
+      dnaConsensusQuery: concept.name,
+      dnaConsensusTrackIds: [],
+      dnaPreviewStats: null,
       availableMatches: concept.localMatchCount,
     });
+  };
+
+  const handleScanDraftDna = async () => {
+    if (!createDraft) return;
+    const q = (createDraft.dnaConsensusQuery || createDraft.name).trim();
+    if (!q) return;
+    setScanningDraftDna(true);
+    try {
+      const res = await api.scanPlaylistDna({
+        query: q,
+        depth: 'quick',
+        hideUnofficialCovers: true,
+      });
+      const ids = res.report.libraryMatches.map((m) => m.trackId);
+      setCreateDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              dnaConsensusTrackIds: ids,
+              dnaPreviewStats: {
+                scannedPlaylists: res.report.scannedPlaylists.length,
+                matchedTracks: ids.length,
+              },
+            }
+          : null
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Public DNA consensus scan failed');
+    } finally {
+      setScanningDraftDna(false);
+    }
   };
 
   const handleConfirmCreateDraft = async () => {
@@ -166,6 +213,22 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
     setError(null);
     setCreatingDraft(true);
     try {
+      // If Public DNA Consensus Blending is enabled and not yet scanned, scan automatically first
+      let consensusTrackIds = createDraft.dnaConsensusTrackIds;
+      const dnaQuery = (createDraft.dnaConsensusQuery || createDraft.name).trim();
+      if (createDraft.dnaConsensusMode !== 'off' && consensusTrackIds.length === 0 && dnaQuery) {
+        try {
+          const res = await api.scanPlaylistDna({
+            query: dnaQuery,
+            depth: 'quick',
+            hideUnofficialCovers: true,
+          });
+          consensusTrackIds = res.report.libraryMatches.map((m) => m.trackId);
+        } catch {
+          // non-fatal if public DNA scan fails
+        }
+      }
+
       const created = await api.createPlaylist({
         name: createDraft.name.trim(),
         description: createDraft.description,
@@ -178,6 +241,12 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           maxTracksPerArtist: createDraft.maxPerArtist > 0 ? createDraft.maxPerArtist : null,
           minPopularity: createDraft.minPopularity > 0 ? createDraft.minPopularity : null,
           curationStrategy: createDraft.curationStrategy,
+          dnaConsensusMode: createDraft.dnaConsensusMode,
+          dnaConsensusQuery: createDraft.dnaConsensusMode !== 'off' ? dnaQuery : undefined,
+          dnaConsensusTrackIds:
+            createDraft.dnaConsensusMode !== 'off' && consensusTrackIds.length > 0
+              ? consensusTrackIds
+              : undefined,
           sortMode:
             createDraft.maxTracks > 0 && createDraft.maxTracks <= 40
               ? 'best_fit'
@@ -901,8 +970,38 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
           )}
         </div>
 
-        {/* Category Tabs — Grouped into Curated Vibes & Core Taxonomy */}
-        <div className="space-y-2.5">
+        {/* Category Tabs — Grouped into Interactive Studios, Curated Vibes & Core Library */}
+        <div className="space-y-2">
+          <div className="flex items-start gap-3">
+            <span className="w-16 shrink-0 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Studios
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {STUDIO_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id && !search.trim();
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setActiveTab(tab.id);
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'border border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex items-start gap-3">
             <span className="w-16 shrink-0 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Curated
@@ -1164,32 +1263,15 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
                     {preset.cadence} sync
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    {['yolo', 'routines', 'places', 'scenarios', 'vibes'].includes(preset.section) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDnaInitialQuery(preset.name);
-                          setSearch('');
-                          setActiveTab('dna');
-                        }}
-                        title="Scan live public playlists (Deezer, ListenBrainz, Spotify) for this vibe"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 cursor-pointer"
-                      >
-                        <Dna className="h-3 w-3" />
-                        Scan DNA
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busyId === preset.key}
-                      onClick={() => openCreateModalForPreset(preset)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Create
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === preset.key}
+                    onClick={() => openCreateModalForPreset(preset)}
+                    className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800 px-3 text-xs font-medium text-white transition hover:bg-emerald-500 hover:text-slate-950 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Create
+                  </button>
                 </div>
               </div>
             ))}
@@ -1538,6 +1620,96 @@ export function Playlists({ status, refreshStatus }: PlaylistsProps) {
                     Strict Tag &amp; Vibe Rank Only (Classic Best-Fit Order)
                   </option>
                 </select>
+              </div>
+
+              {/* Public Playlist DNA Consensus Blending (Optional — 0 AI Tokens) */}
+              <div className="rounded-xl border border-slate-800 bg-[#0B0E14] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <Dna className="h-3.5 w-3.5 text-emerald-400" />
+                    Public Playlist DNA Consensus
+                  </span>
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    0 AI Tokens • Crowd Wisdom
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Optionally blend real public playlists (Deezer, ListenBrainz, Spotify) into your
+                  selection strategy to validate or expand matches from your Liked Songs.
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'off', label: 'Off (My Tags Only)' },
+                      { id: 'boost', label: 'Boost Consensus' },
+                      { id: 'amalgamate', label: 'Amalgamate (+Crowd)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setCreateDraft({ ...createDraft, dnaConsensusMode: opt.id })
+                      }
+                      className={`h-8 rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
+                        createDraft.dnaConsensusMode === opt.id
+                          ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300 font-semibold'
+                          : 'border-slate-800 bg-[#131822] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {createDraft.dnaConsensusMode !== 'off' && (
+                  <div className="space-y-2 border-t border-slate-800/80 pt-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={createDraft.dnaConsensusQuery}
+                        onChange={(e) =>
+                          setCreateDraft({
+                            ...createDraft,
+                            dnaConsensusQuery: e.target.value,
+                            dnaConsensusTrackIds: [],
+                            dnaPreviewStats: null,
+                          })
+                        }
+                        placeholder="Public playlist theme to cross-check..."
+                        className="h-8 flex-1 rounded-lg border border-slate-800 bg-[#131822] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={scanningDraftDna}
+                        onClick={() => void handleScanDraftDna()}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${scanningDraftDna ? 'animate-spin' : ''}`}
+                        />
+                        {scanningDraftDna ? 'Scanning...' : 'Preview Consensus'}
+                      </button>
+                    </div>
+                    {createDraft.dnaPreviewStats ? (
+                      <div className="text-[11px] text-emerald-300">
+                        ✓ Found <strong>{createDraft.dnaPreviewStats.matchedTracks}</strong>{' '}
+                        consensus matches in your Liked Songs across{' '}
+                        <strong>{createDraft.dnaPreviewStats.scannedPlaylists}</strong> public
+                        playlists — ready to{' '}
+                        {createDraft.dnaConsensusMode === 'amalgamate'
+                          ? 'amalgamate & rank'
+                          : 'boost to the top'}
+                        .
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-slate-500">
+                        Click Preview Consensus to inspect now, or Spotilike will auto-scan on
+                        Create.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">

@@ -39,6 +39,10 @@ export interface PlaylistCurationFilters {
   autoInfuseLastLibraryCount?: number;
   autoInfuseQuery?: string; // optional custom DNA query override (defaults to playlist name)
   autoInfuseSource?: 'both' | 'ai' | 'dna';
+  // Public Playlist DNA Consensus Blending (v2.9.0)
+  dnaConsensusMode?: 'off' | 'boost' | 'amalgamate';
+  dnaConsensusQuery?: string;
+  dnaConsensusTrackIds?: string[];
 }
 
 export interface CurationResult {

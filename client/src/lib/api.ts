@@ -79,6 +79,9 @@ export interface PlaylistCurationFilters {
   autoInfuseLastLibraryCount?: number;
   autoInfuseQuery?: string;
   autoInfuseSource?: 'both' | 'ai' | 'dna';
+  dnaConsensusMode?: 'off' | 'boost' | 'amalgamate';
+  dnaConsensusQuery?: string;
+  dnaConsensusTrackIds?: string[];
 }
 
 export interface PlaylistRule {

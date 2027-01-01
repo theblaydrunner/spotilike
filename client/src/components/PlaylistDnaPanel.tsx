@@ -54,9 +54,15 @@ export function PlaylistDnaPanel({
   const [createMode, setCreateMode] = useState<'likes_only' | 'hybrid' | 'all_new'>('hybrid');
   const [playlistName, setPlaylistName] = useState('');
   const [trackLimit, setTrackLimit] = useState(40);
+  const [liveInjectCount, setLiveInjectCount] = useState(0);
+  const [liveStage1, setLiveStage1] = useState<'free' | 'ai' | 'both'>('free');
+  const [liveStage2, setLiveStage2] = useState<'free' | 'ai_deep'>('free');
   const [creating, setCreating] = useState(false);
   const [staging, setStaging] = useState(false);
   const [savingRule, setSavingRule] = useState(false);
+  const hasAi = Boolean(
+    status?.enrichmentSummary.aiProvider && status.enrichmentSummary.aiProvider !== 'none'
+  );
   const [likingKey, setLikingKey] = useState<string | null>(null);
   const [likedKeys, setLikedKeys] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<{ text: string; url?: string } | null>(null);
@@ -168,17 +174,46 @@ export function PlaylistDnaPanel({
     setError(null);
     setSavingRule(true);
     try {
-      await api.createPlaylist({
+      const created = await api.createPlaylist({
         name: `${playlistName.trim() || report.query} (Live DNA)`,
         description: `Live rule learned from ${report.scannedPlaylists.length} public playlists for "${report.query}".`,
         folder: 'Playlist DNA',
         rule: { category: 'combination', groups: report.dnaSummary.suggestedRuleGroups },
-        filters: { dedupAlternateVersions: true, sortMode: 'smart_shuffle' },
+        filters: {
+          dedupAlternateVersions: true,
+          sortMode: 'best_fit',
+          curationStrategy: 'hybrid',
+          dnaConsensusMode: 'amalgamate',
+          dnaConsensusQuery: report.query,
+          dnaConsensusTrackIds: report.libraryMatches.map((m) => m.trackId),
+        },
         refreshCadence: 'live',
         syncNow: Boolean(status?.spotifyConnected),
       });
+
+      let injected = 0;
+      if (liveInjectCount > 0 && status?.spotifyConnected) {
+        try {
+          const preview = await api.previewInjectSongs(created.playlist.id, {
+            count: liveInjectCount,
+            query: report.query,
+            stage1Source: liveStage1,
+            stage2Verify: liveStage2,
+          });
+          const picked = preview.candidates
+            .slice(0, liveInjectCount)
+            .map((c) => ({ title: c.title, artist: c.artist }));
+          if (picked.length > 0) {
+            const committed = await api.commitInjectSongs(created.playlist.id, picked);
+            injected = committed.injectedCount;
+          }
+        } catch {
+          // non-fatal if optional inject fails
+        }
+      }
+
       setNotice({
-        text: `Saved "${playlistName.trim() || report.query} (Live DNA)" as a live-syncing managed playlist!`,
+        text: `Saved "${playlistName.trim() || report.query} (Live DNA)" as a live-syncing managed playlist${injected > 0 ? ` (+${injected} verified new songs injected)` : ''}!`,
       });
       await onLiveRuleCreated?.();
     } catch (err) {
@@ -482,6 +517,61 @@ export function PlaylistDnaPanel({
                 {creating ? 'Building on Spotify...' : 'Create Playlist on Spotify'}
               </button>
             </div>
+
+            {/* Optional Cascade Inject Controls for Save Live DNA Rule */}
+            {report.dnaSummary.suggestedRuleGroups.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-slate-400">
+                    Optional Inject on Live Rule Save:
+                  </span>
+                  <select
+                    value={liveInjectCount}
+                    onChange={(e) => setLiveInjectCount(Number(e.target.value))}
+                    className="h-7 rounded-lg border border-slate-800 bg-[#0B0E14] px-2 text-[11px] text-slate-200"
+                  >
+                    <option value={0}>My Likes + Consensus Only (0 tok)</option>
+                    <option value={5}>+5 verified new songs</option>
+                    <option value={10}>+10 verified new songs</option>
+                    <option value={15}>+15 verified new songs</option>
+                  </select>
+                  {liveInjectCount > 0 && (
+                    <>
+                      <select
+                        value={liveStage1}
+                        onChange={(e) =>
+                          setLiveStage1(e.target.value as 'free' | 'ai' | 'both')
+                        }
+                        className="h-7 rounded-lg border border-slate-800 bg-[#0B0E14] px-2 text-[11px] text-slate-200"
+                      >
+                        <option value="free">Stage 1: Free DNA (0 tok)</option>
+                        {hasAi && <option value="ai">Stage 1: AI Curator (1 call)</option>}
+                        {hasAi && <option value="both">Stage 1: Both (1 call)</option>}
+                      </select>
+                      <select
+                        value={liveStage2}
+                        onChange={(e) =>
+                          setLiveStage2(e.target.value as 'free' | 'ai_deep')
+                        }
+                        className="h-7 rounded-lg border border-slate-800 bg-[#0B0E14] px-2 text-[11px] text-slate-200"
+                      >
+                        <option value="free">Stage 2: Free BPM Cascade (0 tok)</option>
+                        {hasAi && (
+                          <option value="ai_deep">Stage 2: AI Deep Verify (1 call)</option>
+                        )}
+                      </select>
+                    </>
+                  )}
+                </div>
+                {liveInjectCount > 0 && (
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    {(liveStage1 === 'free' ? 0 : 1) + (liveStage2 === 'free' ? 0 : 1) === 0
+                      ? '0 AI Tokens'
+                      : `~${(liveStage1 === 'free' ? 0 : 1) + (liveStage2 === 'free' ? 0 : 1)} AI batch call(s)`}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 3 Result Sub-Tabs */}
